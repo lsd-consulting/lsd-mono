@@ -23,12 +23,14 @@ import java.util.concurrent.atomic.AtomicInteger
  * (start, events, end), mapped as the written report maps it, and `report.done` once the report
  * file is written. A scenario whose title is known when it begins ([started]) is sent as it runs:
  * its start and each event once it has settled, then the rest and its end when it completes (see
- * [Running]). Any other scenario is sent whole when it completes. It is best effort and never fails or holds up a test: frames
- * go through a bounded queue to one daemon thread, every network step has a short timeout, and
- * only `report.done` waits, for at most [flushTimeout]. The first problem (LSD Studio not
- * running, a refused version, a full queue) is warned about once; the stream it hit stops, and
- * if LSD Studio could not be reached or anything timed out, live capture is off for the rest of
- * the run, so a stalled LSD Studio costs at most one wait.
+ * [Running]). Any other scenario is sent whole when it completes. It is best effort and never
+ * fails or holds up a test: frames go through a bounded queue to one daemon thread, every network
+ * step has a short timeout, and only `report.done` waits, for at most [flushTimeout]. A JVM that
+ * exits with a report still open (a run killed partway, say) finishes it from a shutdown hook,
+ * within the same [flushTimeout]: see [flushOnExit]. The first problem (LSD Studio not running,
+ * a refused version, a full queue) is warned about once; the stream it hit stops, and if LSD
+ * Studio could not be reached or anything timed out, live capture is off for the rest of the
+ * run, so a stalled LSD Studio costs at most one wait.
  */
 internal class LiveCapture(
     private val frames: LiveFrames,
@@ -37,11 +39,19 @@ internal class LiveCapture(
     private val flushTimeout: Duration = Duration.ofSeconds(2),
     queueCapacity: Int = 10_000,
     keepAlive: Duration = Duration.ofSeconds(30),
+    exitHooks: LiveExitHooks = RuntimeExitHooks,
     private val warn: (String) -> Unit = { message -> logger.log(WARNING, message) },
 ) {
     private val streams = ConcurrentHashMap<String, Stream>()
     private val titles = ConcurrentHashMap<String, String>()
     private val running = ConcurrentHashMap<Any, Stream.Running>()
+
+    /** Streams [written] is finishing now: out of [streams], not yet stored. The exit hook waits for them too. */
+    private val finishing = ConcurrentHashMap.newKeySet<Stream>()
+
+    /** The JVM is exiting and the hook has run, or is running: no stream opens after it. */
+    @Volatile
+    private var exiting = false
 
     /** How many scenarios are being sent as they run: each leaves when it completes, is discarded, or its stream ends. */
     internal val runningCount: Int get() = running.size
@@ -54,7 +64,20 @@ internal class LiveCapture(
     /** Live capture is off for the rest of the run: LSD Studio could not be reached, or timed out. */
     @Volatile
     internal var off = false
-        private set
+        private set(value) {
+            field = value
+            // Nothing is left to finish at exit, so the hook goes.
+            if (value) exitHook.sync()
+        }
+
+    /** The JVM's shutdown hook: there while live capture is on and a stream is open or still being finished. */
+    private val exitHook = ExitHookRegistration(exitHooks, wanted = { !off && (streams.isNotEmpty() || finishing.isNotEmpty()) }, run = ::flushOnExit)
+
+    /** How many reports [written] is finishing now, for tests. */
+    internal val finishingCount: Int get() = finishing.size
+
+    /** Whether the shutdown hook is registered, for tests. */
+    internal val exitHookRegistered: Boolean get() = exitHook.registered
 
     private val worker =
         ThreadPoolExecutor(0, 1, keepAlive.toMillis(), TimeUnit.MILLISECONDS, LinkedBlockingQueue(queueCapacity)) { task ->
@@ -120,24 +143,84 @@ internal class LiveCapture(
     fun written(reportKey: String?) =
         quietly {
             titles.remove(key(reportKey))
-            val stream = streams.remove(key(reportKey)) ?: return@quietly
-            // A scenario that began but never completed (its adapter failed, say) goes with its report.
-            stream.closed = true
-            stream.forget()
-            stream.submit { stream.finish() }
-            if (!stream.done.await(flushTimeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                off = true
-                warnOnce("LSD Studio did not answer in time, so live capture is off for this run.")
+            // Leaving the map and entering [finishing] is one step, so the exit hook always finds the stream in one of them.
+            var found: Stream? = null
+            streams.computeIfPresent(key(reportKey)) { _, s ->
+                found = s
+                finishing.add(s)
+                null
+            }
+            val stream = found ?: return@quietly
+            exitHook.sync()
+            try {
+                // A scenario that began but never completed (its adapter failed, say) goes with its report.
+                flush(stream)
+                if (!stream.done.await(flushTimeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                    off = true
+                    warnOnce("LSD Studio did not answer in time, so live capture is off for this run.")
+                }
+            } finally {
+                finishing.remove(stream)
+                // Only now is the report finished, so only now may the hook go.
+                exitHook.sync()
             }
         }
 
+    /** Sends [stream]'s `report.done`, behind what is queued, and lets go of its running scenarios. */
+    private fun flush(stream: Stream) {
+        stream.closed = true
+        stream.forget()
+        stream.submit { stream.finish() }
+    }
+
     private fun stream(reportKey: String?): Stream? {
-        if (off) return null
+        if (off || exiting) return null
         val target = url()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return streams.computeIfAbsent(key(reportKey)) { k ->
-            // The title is read here, on the test's thread, before a later title() can change it.
-            val title = titles[k]
-            Stream(target).also { s -> s.submit { s.open(title) } }
+        var opened = false
+        val stream =
+            streams.computeIfAbsent(key(reportKey)) { k ->
+                opened = true
+                // The title is read here, on the test's thread, before a later title() can change it.
+                val title = titles[k]
+                Stream(target).also { s -> s.submit { s.open(title) } }
+            }
+        if (opened) {
+            // The hook may have run between the check above and the add, and then never saw this stream: it is finished here.
+            if (exiting && streams.remove(key(reportKey), stream)) {
+                flush(stream)
+                return null
+            }
+            exitHook.sync()
+        }
+        return stream
+    }
+
+    /**
+     * The JVM is exiting: finish every report still open, as [written] would, so a run that was
+     * killed partway (SIGTERM, Ctrl-C, `System.exit`) is stored by LSD Studio rather than left
+     * cut off. It sends what is queued, then `report.done`, and waits for the stored reply, all
+     * within one [flushTimeout] however many reports are open, so it cannot hold the exit up. It
+     * also waits, within that same time, for a report [written] is already finishing, which the
+     * exit could otherwise cut short. No report opens after it runs, and each is finished once:
+     * leaving [streams] is what claims one. A scenario still running goes as it is: LSD Studio
+     * stores it without an end, as still capturing. Never throws.
+     */
+    internal fun flushOnExit() {
+        exiting = true
+        try {
+            if (off) return
+            val deadline = System.nanoTime() + flushTimeout.toNanos()
+            val open = streams.keys.toList().mapNotNull { streams.remove(it) }
+            open.forEach(::flush)
+            // After the removals above: a report leaves streams for finishing, never the other way, so none is missed.
+            for (stream in open + finishing) {
+                val left = deadline - System.nanoTime()
+                if (left <= 0 || !stream.done.await(left, TimeUnit.NANOSECONDS)) break
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (_: Throwable) {
+            // The JVM is exiting: there is nobody to tell, and nothing to hold up.
         }
     }
 
