@@ -417,7 +417,10 @@ function renderMessageRow(
   const current = match !== null && paint.searchCurrentId === msg.id
   const hitClass = match ? ` search-hit${current ? ' search-current' : ''}${matchClasses(match)}` : ''
   const hitAttr = match ? ` data-search-hit="${current ? 'current' : 'match'}" data-search-in="${match}"` : ''
-  const typeAttr = `data-msg-type="${escapeAttr(msg.type)}"`
+  // data-message-id: a click or key on the drawn arrow finds its message (intents.ts, diagram-keys.ts), and
+  // LSD Studio's live page marks the newest arrow with it (modules/lsd-mono-studio/src/viewer.ts). The
+  // overlay button carries the same id; checks/message-id.spec.ts pins both uses.
+  const typeAttr = `data-message-id="${escapeAttr(msg.id)}" data-msg-type="${escapeAttr(msg.type)}"`
   const errorClass = isError ? ' msg-error' : ''
   const mark = isError ? errorMarker(msg.status ?? '') : ''
   if (hasData) buttons.push(messageOpenButton(msg, y, width, index, viewTop, zoom, paint))
