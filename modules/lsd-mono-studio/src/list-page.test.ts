@@ -248,6 +248,36 @@ describe('report list page', () => {
     )
   })
 
+  it('badges a capture still running as Running beside its title, and takes the badge off when it ends', async () => {
+    const page = await openPage([
+      { ...entry('a', 'Checkout'), source: 'capture', capturing: true },
+      { ...entry('b', 'Imported'), source: 'import' },
+    ])
+    const [running, idle] = [...page.doc.querySelectorAll('#reports li .title')]
+    expect([...running.children].map((child) => [child.tagName, child.className, child.textContent])).toEqual([
+      ['A', '', 'Checkout'],
+      ['SPAN', 'running', 'Running'],
+      ['TIME', 'capturing', `Capturing… started ${AT}`],
+    ])
+    expect([...idle.children].map((child) => child.tagName)).toEqual(['A', 'TIME'])
+    expect(page.doc.querySelectorAll('#reports .running')).toHaveLength(1)
+    page.setReports([
+      { ...entry('a', 'Checkout'), source: 'capture' },
+      { ...entry('b', 'Imported'), source: 'import' },
+    ])
+    page.setVisibility('visible')
+    await page.settle()
+    expect(page.doc.querySelectorAll('#reports .running')).toHaveLength(0)
+    expect(page.doc.querySelector('#reports time')?.textContent).toBe(`Captured ${AT}`)
+  })
+
+  it('pulses the Running badge only when the reader has not asked for less motion', () => {
+    const css = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>'))
+    const motion = /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n {6}\}\n/.exec(css)![0]
+    expect(motion).toContain('animation: running-pulse')
+    expect(css.replace(motion, '')).not.toMatch(/animation\s*:/)
+  })
+
   it('says it is local only', async () => {
     const page = await openPage([])
     expect(page.doc.querySelector('header .local')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(

@@ -1,0 +1,5 @@
+{"type":"hello","protocol":"lsd-live","version":"0.1.0","title":"Checkout service tests","sender":{"name":"fixture"}}
+{"type":"scenario.start","scenarioId":"pays","title":"A customer pays for their basket","participants":[{"id":"customer","name":"customer","type":"actor"},{"id":"checkout","name":"checkout","type":"participant"}]}
+{"type":"event","scenarioId":"pays","event":{"kind":"message","id":"m1","from":"customer","to":"checkout","label":"GET /basket","type":"synchronous","callId":"c1","durationMs":18.5,"timing":"measured","startedAt":"2026-11-01T11:00:00.000Z"}}
+{"type":"event","scenarioId":"pays","event":{"kind":"message","id":"m2","from":"checkout","to":"customer","label":"200","type":"synchronous_response","callId":"c1","replyTo":"m1","pairing":"call_id"}}
+{"type":"scenario.start","scenarioId":"declined","title":"A declined card fails the checkout"}

@@ -94,6 +94,35 @@
       }
     },
     {
+      "file": "streams/in-progress.jsonl",
+      "valid": true,
+      "about": "Events and no scenario.end: a scenario that has answered calls and one that has none yet, both still running while the socket is open; when it closes they are kept as aborted",
+      "expect": {
+        "replies": [
+          {
+            "line": 1,
+            "type": "welcome"
+          }
+        ],
+        "report": {
+          "title": "Checkout service tests",
+          "status": "aborted",
+          "scenarios": [
+            {
+              "id": "pays",
+              "status": "aborted",
+              "events": 2
+            },
+            {
+              "id": "declined",
+              "status": "aborted",
+              "events": 0
+            }
+          ]
+        }
+      }
+    },
+    {
       "file": "streams/newer-minor.jsonl",
       "valid": true,
       "about": "A newer minor with fields this version does not define: accepted, the fields ignored",

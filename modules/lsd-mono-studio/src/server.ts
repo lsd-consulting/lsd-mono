@@ -92,7 +92,9 @@ async function route(
     const shell = await findShell(shells)
     if (shell === undefined) return send(res, 503, messagePage(MESSAGES.noShell), HTML)
     const capture = live.get(page[1])
-    const watch = capture?.live ? { id: page[1], revision: capture.revision } : undefined
+    const watch = capture?.live
+      ? { id: page[1], revision: capture.revision, newest: capture.newest, waitingFor: capture.waitingFor }
+      : undefined
     return send(res, 200, renderReportPage(shell, json, watch), HTML)
   }
   // An open live report polls this to know when to reload (renderReportPage).
