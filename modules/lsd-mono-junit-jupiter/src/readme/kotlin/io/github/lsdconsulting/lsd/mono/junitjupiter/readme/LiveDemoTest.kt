@@ -89,6 +89,14 @@ class LiveDemoTest {
 
     private companion object {
         /** Milliseconds between steps: `lsd.demo.pauseMs`, 400 by default. */
-        val pauseMs: Long = System.getProperty("lsd.demo.pauseMs")?.toLongOrNull() ?: 400
+        val pauseMs: Long = parsePauseMs(System.getProperty("lsd.demo.pauseMs"))
+
+        /** `lsd.demo.pauseMs` as milliseconds, 400 when it is not set. A bad value is an error, not a silent 400. */
+        internal fun parsePauseMs(value: String?): Long {
+            if (value == null) return 400
+            val ms = value.toLongOrNull()
+            require(ms != null && ms >= 0) { "lsd.demo.pauseMs must be a whole number of milliseconds, 0 or more, but was '$value'" }
+            return ms
+        }
     }
 }

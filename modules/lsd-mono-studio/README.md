@@ -126,7 +126,7 @@ lsdStudio {
     <a href="docs/live-from-your-tests.gif">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/live-from-your-tests.png">
-      <img src="docs/live-from-your-tests.gif" alt="LSD Studio while a test runs: the report list shows the report with a Running badge, then the open report shows the Running strip and its sequence diagram gains arrows as the test's calls are answered, until the capture is done and the scenario is marked Success">
+      <img src="docs/live-from-your-tests.gif" alt="LSD Studio during a test run: the report list with the report marked Running, then the open report with its Running strip, its sequence diagram growing a step at a time, and the finished report marked Success">
     </picture>
     </a>
 

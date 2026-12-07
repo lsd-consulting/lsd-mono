@@ -12,6 +12,16 @@ lsdCoverage {
     lineFloor.set(97)
 }
 
+// The live demo is a slow documentation test. Kover makes its reports depend on every Test task, so
+// without this `build` and `check` would run it and count its coverage.
+kover {
+    currentProject {
+        instrumentation {
+            disabledForTestTasks.add("liveDemo")
+        }
+    }
+}
+
 description = "LSD Mono JUnit Jupiter 6 integration — extension for living sequence diagram reports"
 
 val readmeSourceSet = sourceSets.create("readme")
@@ -29,6 +39,11 @@ dependencies {
     // readme source set does not inherit main deps; need core for LsdContext.
     "readmeImplementation"(sourceSets.named("main").get().output)
     "readmeImplementation"(project(":modules:lsd-mono-jvm"))
+
+    // The live demo (#204 slice 3): a JUnit test in the `readme` source set.
+    "readmeImplementation"(platform(libs.junit.bom))
+    "readmeImplementation"(libs.junit.jupiter)
+    "readmeRuntimeOnly"(libs.junit.platform.launcher)
 }
 
 tasks.test {
@@ -45,14 +60,6 @@ registerIntegrationReadmeSamples(
     "io.github.lsdconsulting.lsd.mono.junitjupiter.readme.JunitReadmeSampleKt",
     "Capture the JUnit README scenario",
 )
-
-// The live demo (#204 slice 3): a slow JUnit test in the `readme` source set, run by `liveDemo` and
-// recorded by `liveDemoGif`. Neither is on build or check.
-dependencies {
-    "readmeImplementation"(platform(libs.junit.bom))
-    "readmeImplementation"(libs.junit.jupiter)
-    "readmeRuntimeOnly"(libs.junit.platform.launcher)
-}
 
 val liveDemo =
     tasks.register<Test>("liveDemo") {
