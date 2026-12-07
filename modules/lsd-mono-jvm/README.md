@@ -161,6 +161,17 @@ Studio is running. It is off when the property is unset, and it works the same f
 - **Best effort:** it never fails a test or a report and hardly slows one. Frames go through a
   bounded queue to one background thread, and every connect and send has a two-second timeout.
   Only `report.done` waits, for up to two seconds, for LSD Studio to say it stored the report.
+- **A run that is killed partway:** a report still open when the JVM exits (a test run stopped
+  with Ctrl-C or SIGTERM, a build that is cancelled, `System.exit`) is finished by a shutdown
+  hook: it sends what was queued, then `report.done`, so LSD Studio stores the report with
+  the scenario that was running shown as still capturing, rather than leaving it cut off. The
+  hook is there only while live capture is on and a report is open, and it stays registered
+  until LSD Studio has said `stored` (or the two seconds are up) for the last report being
+  written. Finishing sends `report.done` once, never twice. The hook waits at most the same two
+  seconds however many reports are open, including for a report whose `completeReport` is
+  already waiting for LSD Studio. No report opens once the hook has run. A kill that cannot be
+  caught (SIGKILL, the OS killing the process) still leaves it cut off, and the report file is
+  not written.
 - **When something goes wrong:** if LSD Studio is not running, refuses the protocol version or
   cannot keep up, LSD logs one warning and the tests carry on. If it cannot be reached at all,
   or stalls so that a connect, send or the stored reply times out, live capture stays off for the
