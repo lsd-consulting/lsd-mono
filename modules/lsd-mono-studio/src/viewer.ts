@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { NewestArrow, Waiting } from './live.ts'
 
 /**
  * The report UI's single-file shell, as lsd-mono-report-html builds it (`npm run build:single` in
@@ -83,35 +84,113 @@ const TAB_TITLE =
 /** How often an open live report asks whether it has changed, in milliseconds. */
 export const LIVE_POLL_MS = 1000
 
+/** How long, in milliseconds, the newest arrow stays marked after a reload. */
+export const NEWEST_MARK_MS = 3000
+
+/** What an open live report knows about its capture when the page is made. */
+export interface LivePage {
+  id: string
+  revision: number
+  /** The newest arrow in the page as it is made; a reload marks the arrow only when this has changed. */
+  newest?: NewestArrow
+  waitingFor?: Waiting
+}
+
+// While a capture runs, a strip under the back bar says so, so a scenario shown as warn (the stored
+// status of one that has not finished) is not read as a warning. Fixed text only, like MESSAGES: nothing
+// from the report goes into it. The dot pulses unless the reader asks for less motion.
+const RUNNING_STYLE =
+  '<style>#lsd-studio-running{padding:6px 12px;background:#0f3d47;color:#fff;font:14px system-ui,sans-serif}' +
+  '#lsd-studio-running .dot{display:inline-block;width:.6em;height:.6em;margin-right:.5em;border-radius:50%;' +
+  'background:#7dd3fc}#lsd-studio-running .waiting{display:block;margin-top:2px;color:#cbd5e1}' +
+  '@media (prefers-reduced-motion:no-preference){#lsd-studio-running .dot{animation:lsd-studio-pulse 1.4s ease-in-out infinite}}' +
+  '@keyframes lsd-studio-pulse{50%{opacity:.3}}@media print{#lsd-studio-running{display:none}}</style>\n'
+
+/** What a running capture is waiting for, in words. */
+export const WAITING_TEXT: Record<Waiting, string> = {
+  scenario: 'Waiting for the first scenario to start.',
+  reply: 'Waiting for the first reply. A call appears once it is answered.',
+}
+
+/** The "Running" strip, with the waiting hint when the capture has nothing to show yet. */
+export function runningStrip(waitingFor?: Waiting): string {
+  const hint = waitingFor === undefined ? '' : `<span class="waiting">${WAITING_TEXT[waitingFor]}</span>`
+  return (
+    RUNNING_STYLE +
+    '<div id="lsd-studio-running" role="status"><span class="dot" aria-hidden="true"></span><strong>Running</strong> ' +
+    'This report updates as the tests run. A scenario marked warn with &ldquo;Live: still capturing&rdquo; is ' +
+    `in progress, not a warning.${hint}</div>\n`
+  )
+}
+
 /**
  * For a report being captured: asks the server for its revision and reloads when it changes, keeping
  * the scroll position, until the capture is done. The report UI renders a report once, so a reload is
  * the simplest way to show new events; polling needs no socket for the page to keep open.
+ *
+ * When the reload brings a new arrow, the poll hands its id to the next page in sessionStorage (the
+ * report UI owns the URL hash), and that page marks the arrow for NEWEST_MARK_MS: a style rule that
+ * matches the arrow (data-message-id, rows.ts) whenever the report UI paints it, so scrolling and
+ * repainting cannot lose it. An arrow Find has matched is left to Find (:not(.search-hit)), the page
+ * is not scrolled (scroll restore keeps the reader's place), and with reduced motion the mark is a
+ * still glow instead of a fade.
+ *
+ * Nothing here may stop the page or the polling: storage that is blocked (some privacy modes) is read
+ * as empty and written to in vain, and a mark that cannot be made (no CSS.escape, a damaged stored
+ * arrow) is dropped by the one try/catch around it. The last reload, when the capture is done, has no
+ * script to read a mark, so none is stored for it.
  */
-function liveScript(id: string, revision: number): string {
-  const state = scriptJson(JSON.stringify({ url: `/api/reports/${id}/live`, revision, every: LIVE_POLL_MS }))
+function liveScript(live: LivePage): string {
+  const state = scriptJson(
+    JSON.stringify({
+      url: `/api/reports/${live.id}/live`,
+      revision: live.revision,
+      every: LIVE_POLL_MS,
+      ...(live.newest && { newest: live.newest }),
+    }),
+  )
+  const glow = 'drop-shadow(0 0 4px var(--accent,#38bdf8))'
+  const mark =
+    `function mark(t){` +
+    `var q='[id="'+CSS.escape('card-'+t.scenarioId)+'"] g.message[data-message-id="'+CSS.escape(t.messageId)+'"]:not(.search-hit) .msg-path',` +
+    `e=document.createElement('style');` +
+    `e.textContent='@keyframes lsd-live-new{from{stroke-width:4;filter:${glow}}to{stroke-width:2;filter:drop-shadow(0 0 0 transparent)}}` +
+    `@media (prefers-reduced-motion:no-preference){'+q+'{animation:lsd-live-new 2.4s ease-out}}` +
+    `@media (prefers-reduced-motion:reduce){'+q+'{stroke-width:4;filter:${glow}}}';` +
+    `document.head.appendChild(e);setTimeout(function(){e.remove()},${NEWEST_MARK_MS})}`
   return (
-    `<script>(function(s){var k='lsd-live-scroll:'+s.url,y=sessionStorage.getItem(k);` +
-    `if(y!==null){sessionStorage.removeItem(k);addEventListener('load',function(){scrollTo(0,Number(y))})}` +
+    `<script>(function(s){var k='lsd-live-scroll:'+s.url,n='lsd-live-new:'+s.url,y=get(k),m=get(n);` +
+    `function get(i){try{return sessionStorage.getItem(i)}catch(x){return null}}` +
+    `function put(i,v){try{sessionStorage.setItem(i,v)}catch(x){}}` +
+    `function drop(i){try{sessionStorage.removeItem(i)}catch(x){}}` +
+    `if(y!==null){drop(k);addEventListener('load',function(){scrollTo(0,Number(y))})}` +
+    `${mark}` +
+    `if(m!==null){drop(n);try{mark(JSON.parse(m))}catch(x){}}` +
     `function poll(){fetch(s.url).then(function(r){return r.ok?r.json():null}).then(function(l){` +
-    `if(l&&l.revision!==s.revision){sessionStorage.setItem(k,String(scrollY));location.reload()}` +
+    `if(l&&l.revision!==s.revision){put(k,String(scrollY));var a=l.newest,b=s.newest;` +
+    `if(l.live&&a&&!(b&&a.scenarioId===b.scenarioId&&a.messageId===b.messageId))put(n,JSON.stringify(a));` +
+    `location.reload()}` +
     `else if(l&&l.live)setTimeout(poll,s.every)},function(){setTimeout(poll,s.every)})}` +
     `setTimeout(poll,s.every)})(${state});</script>\n`
   )
 }
 
-/** The shell with [json] as its report, a back bar to the list and a "<title> – LSD Studio" tab. */
-export function renderReportPage(shell: string, json: string, live?: { id: string; revision: number }): string {
+/**
+ * The shell with [json] as its report, a back bar to the list and a "<title> – LSD Studio" tab. For a
+ * report being captured ([live]) it also has the Running strip and the script that follows the capture.
+ */
+export function renderReportPage(shell: string, json: string, live?: LivePage): string {
   const injection = `<script>window.__LSD_REPORT__=${scriptJson(json)};</script>\n`
   const script = shell.indexOf('<script>')
   let page = script < 0 ? injection + shell : shell.slice(0, script) + injection + shell.slice(script)
+  const bars = BACK_BAR + (live ? runningStrip(live.waitingFor) : '')
   const open = /<body[^>]*>/.exec(page)
   page =
     open === null
-      ? BACK_BAR + page
-      : page.slice(0, open.index + open[0].length) + '\n' + BACK_BAR + page.slice(open.index + open[0].length)
+      ? bars + page
+      : page.slice(0, open.index + open[0].length) + '\n' + bars + page.slice(open.index + open[0].length)
   const body = page.lastIndexOf('</body>')
-  const tail = TAB_TITLE + (live ? liveScript(live.id, live.revision) : '')
+  const tail = TAB_TITLE + (live ? liveScript(live) : '')
   return body < 0 ? page + tail : page.slice(0, body) + tail + page.slice(body)
 }
 

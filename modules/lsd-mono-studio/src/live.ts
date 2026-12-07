@@ -53,18 +53,46 @@ interface Scenario {
   events: Json[]
 }
 
+/** The arrow captured last: a message event, in the scenario it belongs to. */
+export interface NewestArrow {
+  scenarioId: string
+  messageId: string
+}
+
+/**
+ * What a running capture is waiting for, while it has nothing to draw at all: the first scenario to
+ * start, or the first answered call of the scenarios that have started (an arrow only appears once
+ * its reply is in). Once any scenario has an event, nothing is waiting: the next one is just running.
+ */
+export type Waiting = 'scenario' | 'reply'
+
+/** What GET /api/reports/:id/live says about a report. */
+export interface LiveState {
+  revision: number
+  live: boolean
+  /** The newest arrow so far, for an open page to mark after it reloads. Absent until one arrives. */
+  newest?: NewestArrow
+  /** Set while the capture has nothing to show yet; see [Waiting]. */
+  waitingFor?: Waiting
+}
+
 /**
  * Which stored reports are being captured now, and a revision that goes up on each change, so an
  * open report page can tell when to reload (GET /api/reports/:id/live).
  */
 export class LiveReports {
-  private readonly state = new Map<string, { revision: number; live: boolean }>()
+  private readonly state = new Map<string, LiveState>()
 
-  touch(id: string, live: boolean): void {
-    this.state.set(id, { revision: (this.state.get(id)?.revision ?? 0) + 1, live })
+  touch(id: string, live: boolean, detail: Pick<LiveState, 'newest' | 'waitingFor'> = {}): void {
+    this.state.set(id, {
+      revision: (this.state.get(id)?.revision ?? 0) + 1,
+      live,
+      ...(detail.newest && { newest: detail.newest }),
+      ...(detail.waitingFor && { waitingFor: detail.waitingFor }),
+    })
   }
 
-  get(id: string): { revision: number; live: boolean } | undefined {
+  get(id: string): LiveState | undefined {
     return this.state.get(id)
   }
 }
@@ -78,6 +106,7 @@ export class CaptureSession {
   private title = 'Live capture'
   private sender?: string
   private done = false
+  private newest?: NewestArrow
   private readonly scenarios: Scenario[] = []
   /** Sender errors by scenario id; '' for ones about the whole report, shown on every scenario. */
   private readonly senderErrors: { scenarioId: string; message: string }[] = []
@@ -153,7 +182,7 @@ export class CaptureSession {
         this.sender = (message.sender as Json | undefined)?.name as string | undefined
         const entry = await this.store.save(this.json(), 'capture')
         this.reportId = entry.id
-        this.live.touch(entry.id, true)
+        this.live.touch(entry.id, true, this.detail())
         return {
           replies: [
             {
@@ -188,6 +217,9 @@ export class CaptureSession {
           }
         }
         scenario.events.push(event)
+        if (event.kind === 'message' && typeof event.id === 'string') {
+          this.newest = { scenarioId: scenario.id, messageId: event.id }
+        }
         break
       }
       case 'scenario.end': {
@@ -232,7 +264,16 @@ export class CaptureSession {
 
   private async write(): Promise<void> {
     await this.store.replace(this.reportId!, this.json())
-    this.live.touch(this.reportId!, !this.done)
+    this.live.touch(this.reportId!, !this.done, this.detail())
+  }
+
+  /** What an open page is told besides the revision: the newest arrow, and what the capture waits for. */
+  private detail(): Pick<LiveState, 'newest' | 'waitingFor'> {
+    const running = this.scenarios.some((s) => s.status === undefined)
+    const nothingYet = this.scenarios.every((s) => s.events.length === 0)
+    const waitingFor: Waiting | undefined =
+      this.scenarios.length === 0 ? 'scenario' : running && nothingYet ? 'reply' : undefined
+    return { newest: this.newest, waitingFor }
   }
 
   /** The report as it stands. A scenario still running is warn: it has not finished. */

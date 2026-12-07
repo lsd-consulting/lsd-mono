@@ -9,6 +9,7 @@ import { WebSocket } from 'ws'
 import { parseConfig } from './config.ts'
 import { startServer, STUDIO_HEADER, type LsdServer } from './server.ts'
 import { FileReportStore } from './store.ts'
+import { WAITING_TEXT } from './viewer.ts'
 
 const fixture = (file: string) =>
   readFileSync(new URL(`../../lsd-mono-report-schema/conformance/${file}`, import.meta.url), 'utf8')
@@ -170,6 +171,7 @@ describe('the server', () => {
     expect(await (await fetch(`${base}/api/reports/${welcome.reportId as string}/live`)).json()).toEqual({
       revision: 12,
       live: false,
+      newest: { scenarioId: 'declined', messageId: 'm2' },
     })
   })
 
@@ -335,10 +337,45 @@ describe('the server', () => {
       const page = await (await fetch(`${viewerBase}/reports/${id}`)).text()
       expect(page).toContain(`"url":"/api/reports/${id}/live","revision":2,"every":1000`)
       expect(page.indexOf('lsd-live-scroll')).toBeLessThan(page.indexOf('</body>'))
+      // The page says it is running, and that a scenario has started with no reply yet.
+      expect(page).toContain('<div id="lsd-studio-running" role="status">')
+      expect(page).toContain(WAITING_TEXT.reply)
       socket.send(done)
       await until(() => replies.length === 2)
-      expect(await (await fetch(`${viewerBase}/reports/${id}`)).text()).not.toContain('lsd-live-scroll')
+      const finished = await (await fetch(`${viewerBase}/reports/${id}`)).text()
+      expect(finished).not.toContain('lsd-live-scroll')
+      expect(finished).not.toContain('lsd-studio-running')
       socket.close()
+    })
+
+    it('tells an open live report its newest arrow, and when nothing has arrived yet', async () => {
+      const socket = await open(viewer.address.port)
+      const replies = collect(socket)
+      const [hello, start, first, reply] = stream('in-progress')
+      socket.send(hello)
+      await until(() => replies.length === 1)
+      const id = replies[0].reportId as string
+      const pageAt = async (revision: number) => {
+        await until(
+          async () =>
+            ((await (await fetch(`${viewerBase}/api/reports/${id}/live`)).json()) as { revision: number }).revision ===
+            revision,
+        )
+        return (await fetch(`${viewerBase}/reports/${id}`)).text()
+      }
+      const waiting = await pageAt(1)
+      expect(waiting).toContain(WAITING_TEXT.scenario)
+      expect(waiting).not.toContain('"newest"')
+      for (const line of [start, first, reply]) socket.send(line)
+      const arrived = await pageAt(4)
+      expect(arrived).toContain('"revision":4,"every":1000,"newest":{"scenarioId":"pays","messageId":"m2"}')
+      expect(arrived).toContain('id="lsd-studio-running"')
+      expect(arrived).not.toContain('class="waiting"')
+      socket.close()
+      await until(
+        async () =>
+          ((await (await fetch(`${viewerBase}/api/reports/${id}/live`)).json()) as { live: boolean }).live === false,
+      )
     })
 
     it('hands a 0.x report to the shell as stored, for the UI to upgrade', async () => {

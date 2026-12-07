@@ -109,7 +109,7 @@ lsdStudio {
    them on the page. Exported LSD reports (`*-report.json`) import the same way. Several files can
    be imported at once. See [OTLP import](#otlp-import-96) for how spans become a diagram.
 3. **Live from your tests (experimental).** Point a JVM test run at LSD Studio and each report
-   appears in the list while its tests run, marked "Capturing…", from JUnit, Cucumber or Spring
+   appears in the list while its tests run, marked "Running", from JUnit, Cucumber or Spring
    Boot alike:
 
     With the Gradle plugin above and Studio running, `./gradlew test` does this for you. Without
@@ -207,7 +207,7 @@ then the checkout's.
 | `DELETE /api/reports/<id>`      | Delete one report                                                                                |
 | `POST /api/reports/bulk-delete` | Delete several reports: see below                                                                |
 | `GET /api/diff`                 | 501 for now: side-by-side diff of two reports                                                    |
-| `GET /api/reports/<id>/live`    | A live capture's `{revision, live}`; 404 for other reports                                       |
+| `GET /api/reports/<id>/live`    | A live capture's `{revision, live, newest?, waitingFor?}`, see below; 404 for other reports      |
 | `ws://…/ws/captures`            | Live capture in the `lsd-live` protocol, see [Live capture protocol](#live-capture-protocol-152) |
 
 ### Import
@@ -311,6 +311,8 @@ says that reports are stored on this machine and nothing is uploaded.
 - The list checks for changes every 3 seconds while the tab is visible and no dialog is open, and
   at once when the tab is shown again, so a new or growing live capture appears without a reload.
   It redraws only when something changed, and keeps the selection.
+- A capture still running has a **Running** badge beside its title, its dot pulsing unless you have
+  asked your system for reduced motion. Its stored status is still `warn` (see below).
 - With no reports, the page says so and hides the bulk controls.
 - Light and dark follow the system setting, with the report UI's colours.
 - Every control is labelled for screen readers. Status lines are live regions, and focus goes back
@@ -386,6 +388,18 @@ socket closes before `report.done`, running scenarios become `aborted` ("Capture
 reloads when the revision changes, keeping its scroll position; it stops once the capture is done.
 The report UI renders a report once, so a reload is the simple, robust update. The report list
 shows a new capture within a few seconds.
+
+While the capture runs, a **Running** strip under the "All reports" link says that a scenario marked
+`warn` with "Live: still capturing" is in progress, not a warning. It adds a hint while the
+capture has nothing to draw at all: "Waiting for the first scenario to start", or, once a scenario
+has started, "Waiting for the first reply" (an arrow appears once its call is answered). Once any
+scenario has an arrow the hint goes, so a scenario that starts after another one is just running. A
+scenario with only notes so far shows neither an arrow nor a hint. After a reload that
+brought a new arrow, the page marks that arrow for about three seconds: a fade, or a still glow
+with reduced motion. It does not scroll to the arrow, and an arrow Find has matched is left to Find.
+`GET /api/reports/<id>/live` carries what the page needs: `newest` (`scenarioId` and `messageId` of
+the last message event) and `waitingFor` (`"scenario"` or `"reply"`), each present only when it applies.
+None of this changes the stored report or the report schema.
 
 **Contract fixtures.** [`protocol/fixtures/`](protocol/fixtures) holds message streams, one frame
 per line, valid and invalid, and a `manifest.json` with the replies, close code and stored report

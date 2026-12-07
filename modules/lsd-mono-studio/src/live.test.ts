@@ -121,7 +121,11 @@ describe('the live capture protocol', () => {
     const lines = streamLines('streams/checkout.jsonl')
     for (const line of lines.slice(0, 3)) await session.receive(line)
     const id = session.id!
-    expect(live.get(id)).toEqual({ revision: 3, live: true })
+    expect(live.get(id)).toStrictEqual({
+      revision: 3,
+      live: true,
+      newest: { scenarioId: 'pays', messageId: 'm1' },
+    })
     const report = JSON.parse((await store.get(id))!) as { status: string; scenarios: Record<string, unknown>[] }
     expect(reportErrors(JSON.stringify(report))).toEqual([])
     expect(report.status).toBe('warn')
@@ -132,6 +136,102 @@ describe('the live capture protocol', () => {
         { key: 'Sender', value: 'fixture' },
       ],
     })
+  })
+
+  it('says what a running capture waits for and which arrow came last, as the in-progress stream goes by', async () => {
+    const session = new CaptureSession(store, live)
+    const seen: unknown[] = []
+    for (const line of streamLines('streams/in-progress.jsonl')) {
+      await session.receive(line)
+      seen.push(live.get(session.id!))
+    }
+    const pays = (messageId: string) => ({ scenarioId: 'pays', messageId })
+    // Absent means absent: toStrictEqual fails on a key that is there as undefined. The last line starts
+    // `declined` with no events, but `pays` has arrows by then, so nothing is waiting.
+    expect(seen).toStrictEqual([
+      { revision: 1, live: true, waitingFor: 'scenario' },
+      { revision: 2, live: true, waitingFor: 'reply' },
+      { revision: 3, live: true, newest: pays('m1') },
+      { revision: 4, live: true, newest: pays('m2') },
+      { revision: 5, live: true, newest: pays('m2') },
+    ])
+    // Stored while it runs: warn with the fact, so it is not read as finished, and nothing new in the schema.
+    const json = (await store.get(session.id!))!
+    expect(reportErrors(json)).toEqual([])
+    const running = JSON.parse(json) as {
+      status: string
+      scenarios: { id: string; status: string; facts: unknown[] }[]
+    }
+    expect(running.status).toBe('warn')
+    expect(running.scenarios.map((s) => [s.id, s.status, s.facts[0]])).toEqual([
+      ['pays', 'warn', { key: 'Live', value: 'still capturing' }],
+      ['declined', 'warn', { key: 'Live', value: 'still capturing' }],
+    ])
+    // The socket closes with no scenario.end: they are kept as aborted, and nothing is waiting any more.
+    await session.closed()
+    expect(live.get(session.id!)).toStrictEqual({ revision: 6, live: false, newest: pays('m2') })
+  })
+
+  it('waits for a reply only while no scenario has an arrow: in a run one after another, B starts quietly under A', async () => {
+    const session = new CaptureSession(store, live)
+    const send = async (message: unknown) => session.receive(JSON.stringify(message))
+    const call = (scenarioId: string, id: string) =>
+      send({
+        type: 'event',
+        scenarioId,
+        event: { kind: 'message', id, from: 'a', to: 'b', label: 'x', type: 'synchronous' },
+      })
+    await session.receive(streamLines('streams/checkout.jsonl')[0])
+    await send({ type: 'scenario.start', scenarioId: 'A', title: 'First' })
+    expect(live.get(session.id!)).toStrictEqual({ revision: 2, live: true, waitingFor: 'reply' })
+    await call('A', 'm1')
+    expect(live.get(session.id!)).toStrictEqual({
+      revision: 3,
+      live: true,
+      newest: { scenarioId: 'A', messageId: 'm1' },
+    })
+    await send({ type: 'scenario.end', scenarioId: 'A', status: 'success' })
+    // B has started and has nothing yet, but A's arrows are on screen: no "waiting for the first reply".
+    await send({ type: 'scenario.start', scenarioId: 'B', title: 'Second' })
+    expect(live.get(session.id!)).toStrictEqual({
+      revision: 5,
+      live: true,
+      newest: { scenarioId: 'A', messageId: 'm1' },
+    })
+    await call('B', 'm1')
+    expect(live.get(session.id!)).toStrictEqual({
+      revision: 6,
+      live: true,
+      newest: { scenarioId: 'B', messageId: 'm1' },
+    })
+  })
+
+  it('marks only message arrows as the newest, and shows no hint for a scenario with only notes or one that ended empty', async () => {
+    const session = new CaptureSession(store, live)
+    const send = async (message: unknown) => session.receive(JSON.stringify(message))
+    await session.receive(streamLines('streams/checkout.jsonl')[0])
+    await send({ type: 'scenario.start', scenarioId: 'quiet', title: 'Says nothing' })
+    expect(live.get(session.id!)).toStrictEqual({ revision: 2, live: true, waitingFor: 'reply' })
+    const note = { kind: 'note', id: 'n1', text: 'Hello', placement: 'over', over: 'a' }
+    await send({ type: 'event', scenarioId: 'quiet', event: note })
+    expect(live.get(session.id!)).toStrictEqual({ revision: 3, live: true })
+    await send({
+      type: 'event',
+      scenarioId: 'quiet',
+      event: { kind: 'message', id: 'm1', from: 'a', to: 'b', label: 'x', type: 'synchronous' },
+    })
+    await send({ type: 'event', scenarioId: 'quiet', event: { ...note, id: 'n2' } })
+    expect(live.get(session.id!)).toStrictEqual({
+      revision: 5,
+      live: true,
+      newest: { scenarioId: 'quiet', messageId: 'm1' },
+    })
+    const empty = new CaptureSession(store, live)
+    const sendEmpty = async (message: unknown) => empty.receive(JSON.stringify(message))
+    await empty.receive(streamLines('streams/checkout.jsonl')[0])
+    await sendEmpty({ type: 'scenario.start', scenarioId: 's', title: 'Skipped' })
+    await sendEmpty({ type: 'scenario.end', scenarioId: 's', status: 'skipped' })
+    expect(live.get(empty.id!)).toStrictEqual({ revision: 3, live: true })
   })
 
   it('gives each scenario the call shares the Accuracy card reads, as they grow', async () => {

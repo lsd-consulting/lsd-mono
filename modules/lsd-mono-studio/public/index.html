@@ -212,6 +212,37 @@
         font-weight: 600;
         color: var(--text);
       }
+      /* A capture still running: a pill beside the title, its dot pulsing unless the reader asks for less motion. */
+      #reports .running {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        margin-left: 0.6rem;
+        padding: 0 0.55rem;
+        border: 1px solid var(--accent);
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+      #reports .running::before {
+        content: '';
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #reports .running::before {
+          animation: running-pulse 1.4s ease-in-out infinite;
+        }
+      }
+      @keyframes running-pulse {
+        50% {
+          opacity: 0.3;
+        }
+      }
       #bulk-hint {
         margin: 0;
         font-size: 0.85rem;
@@ -472,7 +503,15 @@
               time.dateTime = report.importedAt
               time.textContent = arrival(report)
               if (report.capturing) time.className = 'capturing'
-              title.append(name, time)
+              title.append(name)
+              // A running capture says so beside its title: its stored status is warn, which is not a warning.
+              if (report.capturing) {
+                const running = document.createElement('span')
+                running.className = 'running'
+                running.textContent = 'Running'
+                title.append(running)
+              }
+              title.append(time)
               const remove = document.createElement('button')
               remove.type = 'button'
               remove.className = 'danger'
