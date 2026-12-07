@@ -244,6 +244,24 @@ describe('renderRowSvg fragments', () => {
     expect(svg).toContain('M2 2 L10 10')
   })
 
+  it('names the message on its arrow, whatever shape it is drawn in', () => {
+    const arrow = (event: Partial<DiagramEvent> & { from: string; to: string; type: string }) =>
+      renderRowSvg(
+        rowFor({ kind: 'message', id: 'm"1', label: 'x', ...event } as DiagramEvent),
+        400,
+        participants,
+        DEFAULT_LABEL_MAX_CHARS,
+      )
+    const between = arrow({ from: 'api', to: 'db', type: 'synchronous' })
+    const toSelf = arrow({ from: 'api', to: 'api', type: 'synchronous' })
+    const short = arrow({ from: 'api', to: '', type: 'short_outbound' })
+    for (const svg of [between, toSelf, short]) {
+      expect(svg).toMatch(/<g class="message[^"]*" data-message-id="m&quot;1" data-msg-type=/)
+    }
+    expect(toSelf).toContain('<path class="msg-path"')
+    expect(short).toContain('message-short')
+  })
+
   it('draws a filled destination head on a synchronous message when the colour is a CSS variable', () => {
     const svg = renderRowSvg(
       rowFor({
