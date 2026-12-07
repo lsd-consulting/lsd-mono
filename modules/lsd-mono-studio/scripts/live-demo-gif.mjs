@@ -138,8 +138,10 @@ try {
   let page = await context.newPage()
   await page.goto(`${base}/`, { waitUntil: 'load' })
 
-  // Frames sit on a fixed grid of FRAME_MS on the clip's own clock, which pauses while Gradle starts
-  // and while the report page opens. A frame is stamped with its grid slot, not with the moment the
+  // Frames sit on a fixed grid of FRAME_MS on the clip's own clock, which pauses once, between the
+  // empty list and the list with the Running badge, while Gradle starts and the demo's report
+  // appears. The report page opens in a second tab during the badge segment, so that costs no clip
+  // time and the clock does not pause for it. A frame is stamped with its grid slot, not with the moment the
   // screenshot finished, so a slow screenshot does not stretch or squeeze the clip. If a screenshot
   // (or a failed one, during a live reload) takes longer than a slot, the slots it overran are
   // skipped and the frame before lasts longer.
@@ -155,8 +157,13 @@ try {
   const diagramBlank = (png) => {
     const image = PNG.sync.read(png)
     let ink = 0
-    for (let y = 700; y < Math.min(1400, image.height); y++) {
-      for (let x = 300; x < Math.min(1200, image.width); x++) {
+    // The diagram area, as fractions of the 1280x1500 frame: y 700-1400, x 300-1200.
+    const top = Math.round(image.height * (700 / 1500))
+    const bottom = Math.round(image.height * (1400 / 1500))
+    const left = Math.round(image.width * (300 / 1280))
+    const right = Math.round(image.width * (1200 / 1280))
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
         const i = (y * image.width + x) * 4
         if (image.data[i] < 100 && image.data[i + 1] < 100 && image.data[i + 2] < 100) ink++
       }
