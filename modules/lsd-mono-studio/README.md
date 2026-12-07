@@ -123,6 +123,15 @@ lsdStudio {
     [protocol](#live-capture-protocol-152) behind it, can change in any release. See
     [Live capture to LSD Studio](../lsd-mono-jvm/README.md#live-capture-to-lsd-studio-experimental).
 
+    <a href="docs/live-from-your-tests.gif">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/live-from-your-tests.png">
+      <img src="docs/live-from-your-tests.gif" alt="LSD Studio while a test runs: the report list shows the report with a Running badge, then the open report shows the Running strip and its sequence diagram gains arrows as the test's calls are answered, until the capture is done and the scenario is marked Success">
+    </picture>
+    </a>
+
+    _A live run in LSD Studio. If your system asks for less motion, you'll see a still; [open the animated clip (GIF)](docs/live-from-your-tests.gif)._
+
 The list checks for new and growing reports every few seconds. Select a title to open the report;
 **Delete** removes one, or tick several and **Delete selected**.
 

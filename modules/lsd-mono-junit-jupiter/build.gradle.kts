@@ -1,3 +1,4 @@
+import io.github.lsdconsulting.lsd.mono.gradle.nodeCommandLine
 import io.github.lsdconsulting.lsd.mono.gradle.registerIntegrationReadmeSamples
 
 plugins {
@@ -44,3 +45,56 @@ registerIntegrationReadmeSamples(
     "io.github.lsdconsulting.lsd.mono.junitjupiter.readme.JunitReadmeSampleKt",
     "Capture the JUnit README scenario",
 )
+
+// The live demo (#204 slice 3): a slow JUnit test in the `readme` source set, run by `liveDemo` and
+// recorded by `liveDemoGif`. Neither is on build or check.
+dependencies {
+    "readmeImplementation"(platform(libs.junit.bom))
+    "readmeImplementation"(libs.junit.jupiter)
+    "readmeRuntimeOnly"(libs.junit.platform.launcher)
+}
+
+val liveDemo =
+    tasks.register<Test>("liveDemo") {
+        group = "documentation"
+        description = "Run the slow live demo test (readme source set). Streams to LSD Studio when lsd.mono.studio.url is set."
+        testClassesDirs = readmeSourceSet.output.classesDirs
+        classpath = readmeSourceSet.runtimeClasspath
+        useJUnitPlatform {
+            includeEngines("junit-jupiter")
+        }
+        filter {
+            includeTestsMatching("*.LiveDemoTest")
+        }
+        systemProperty(
+            "lsd.mono.report.outputDir",
+            layout.buildDirectory
+                .dir("live-demo-reports")
+                .get()
+                .asFile.absolutePath,
+        )
+        outputs.upToDateWhen { false }
+        // -Plsd.demo.pauseMs=<ms> sets the pause between the demo's steps (400 by default).
+        providers.gradleProperty("lsd.demo.pauseMs").orNull?.let { systemProperty("lsd.demo.pauseMs", it) }
+    }
+
+val studioDir = rootProject.layout.projectDirectory.dir("modules/lsd-mono-studio")
+val studioDocsDir = studioDir.dir("docs")
+
+tasks.register<Exec>("liveDemoGif") {
+    group = "documentation"
+    description =
+        "Record modules/lsd-mono-studio/docs/live-from-your-tests.gif: LSD Studio showing the live demo test as it runs. Not part of build or check."
+    dependsOn(tasks.named("compileReadmeKotlin"))
+    workingDir = studioDir.asFile
+    val gif = studioDocsDir.file("live-from-your-tests.gif")
+    val still = studioDocsDir.file("live-from-your-tests.png")
+    outputs.files(gif, still)
+    outputs.upToDateWhen { false }
+    nodeCommandLine(
+        "scripts/live-demo-gif.mjs",
+        rootProject.file("gradlew").absolutePath,
+        gif.asFile.absolutePath,
+        still.asFile.absolutePath,
+    )
+}
