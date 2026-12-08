@@ -10,8 +10,11 @@ import io.github.lsdconsulting.lsd.mono.report.html.ReportFiles
  */
 internal class CompletedReports(
     private val lock: Any,
+    /** How many completed scenarios a report keeps; the oldest to have begun are dropped past it. Unlimited by default. */
+    private val limit: (String?) -> Int = { Int.MAX_VALUE },
 ) {
     private val completed = LinkedHashMap<String?, MutableList<Pair<Long, Scenario>>>()
+    private val dropped = HashMap<String?, Int>()
     private val written = ArrayList<ReportFiles>()
     private val open = HashSet<String>()
 
@@ -21,8 +24,21 @@ internal class CompletedReports(
         order: Long,
         scenario: Scenario,
     ) {
-        synchronized(lock) { completed.getOrPut(reportKey) { ArrayList() }.add(order to scenario) }
+        synchronized(lock) {
+            val kept = completed.getOrPut(reportKey) { ArrayList() }
+            kept.add(order to scenario)
+            if (kept.size > limit(reportKey)) {
+                kept.remove(kept.minBy { it.first })
+                dropped.merge(reportKey, 1, Int::plus)
+            }
+        }
     }
+
+    /** Whether any scenario is kept for [reportKey], or was dropped from it. Does not remove anything. */
+    fun has(reportKey: String?): Boolean = synchronized(lock) { completed[reportKey].orEmpty().isNotEmpty() || dropped.containsKey(reportKey) }
+
+    /** How many scenarios [add] dropped from [reportKey] since its last [take]; forgets the count. */
+    fun takeDropped(reportKey: String?): Int = synchronized(lock) { dropped.remove(reportKey) ?: 0 }
 
     /** Remove and return the scenarios completed for [reportKey], in the order they began. */
     fun take(reportKey: String?): List<Scenario> =
@@ -59,6 +75,7 @@ internal class CompletedReports(
     fun clear() {
         synchronized(lock) {
             completed.clear()
+            dropped.clear()
             written.clear()
         }
     }

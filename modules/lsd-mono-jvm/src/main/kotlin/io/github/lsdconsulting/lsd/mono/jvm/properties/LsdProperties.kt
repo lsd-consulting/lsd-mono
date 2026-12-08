@@ -114,10 +114,32 @@ public object LsdProperties {
     @ExperimentalLsdStudioApi
     public const val STUDIO_URL: String = "lsd.mono.studio.url"
 
+    /**
+     * Experimental. `true` captures a running application as one report for the whole run, with one
+     * scenario per request (from an integration that supports it), streamed to LSD Studio as they
+     * happen. Default `false`. It has an effect only when [STUDIO_URL] is set too, and is for local
+     * development: leave it off in production.
+     */
+    @ExperimentalLsdStudioApi
+    public const val APP_MODE: String = "lsd.mono.app.mode"
+
+    /**
+     * Experimental. The title of an app mode report. Default: the application's main class (or its
+     * jar's name).
+     */
+    @ExperimentalLsdStudioApi
+    public const val APP_NAME: String = "lsd.mono.app.name"
+
     internal fun outputDirectory(): String = checkNotNull(LsdKey.OUTPUT_DIR.value())
 
     @OptIn(ExperimentalLsdStudioApi::class)
     internal fun studioUrl(): String? = LsdKey.STUDIO_URL.value()
+
+    @OptIn(ExperimentalLsdStudioApi::class)
+    internal fun appMode(): Boolean = LsdKey.APP_MODE.boolean()
+
+    @OptIn(ExperimentalLsdStudioApi::class)
+    internal fun appName(): String? = LsdKey.APP_NAME.value()
 
     internal fun deterministicIds(): Boolean = LsdKey.DETERMINISTIC_IDS.boolean()
 

@@ -22,7 +22,7 @@ import kotlin.reflect.full.findAnnotation
  *
  * 1. [ExperimentalLsdStudioApi] requires opt-in at WARNING, survives into consumers' classpaths,
  *    and targets classes, functions and properties.
- * 2. Every public Studio declaration carries it: [LsdProperties.STUDIO_URL], and anything public
+ * 2. Every public Studio declaration carries it: [LsdProperties.STUDIO_URL], `APP_MODE`, `APP_NAME`, and anything public
  *    in the `jvm.live` package (today none: it is all internal).
  * 3. The public Studio symbols in the API dump are exactly those.
  * 4. Only an allow-list of internal files opts in, and no build script opts in for a module.
@@ -56,8 +56,10 @@ class ExperimentalStudioApiGuardTest {
 
     @Test
     fun `every public Studio declaration is marked, and the API dump lists exactly those`() {
-        val studioUrl = LsdProperties::class.declaredMemberProperties.single { it.name == "STUDIO_URL" }
-        assertTrue(studioUrl.annotations.any(::isMarker), "STUDIO_URL is marked")
+        PROPERTY_NAMES.forEach { name ->
+            val property = LsdProperties::class.declaredMemberProperties.single { it.name == name }
+            assertTrue(property.annotations.any(::isMarker), "$name is marked")
+        }
 
         val publicLive =
             liveClasses()
@@ -69,8 +71,8 @@ class ExperimentalStudioApiGuardTest {
         val dump = Path.of("api/lsd-mono-jvm.api").readText().lines()
         val dumped =
             dump.filter { it.contains("/jvm/live/") && it.startsWith("public") }.map { it.substringAfter(" class ").substringBefore(" ") } +
-                dump.filter { it.contains("field STUDIO_URL ") }.map { "STUDIO_URL" }
-        val marked = publicLive.map { it.java.name.replace('.', '/') } + "STUDIO_URL"
+                PROPERTY_NAMES.flatMap { name -> dump.filter { it.contains("field $name ") }.map { name } }
+        val marked = publicLive.map { it.java.name.replace('.', '/') } + PROPERTY_NAMES
         assertEquals(marked.sorted(), dumped.sorted())
     }
 
@@ -87,16 +89,14 @@ class ExperimentalStudioApiGuardTest {
 
     @Test
     fun `the docs mark the Studio property and the live capture section experimental`() {
-        val row =
-            repo
-                .resolve("docs/jvm-api.md")
-                .readText()
-                .lines()
-                .single { it.startsWith("| `${LsdProperties.STUDIO_URL}` |") }
-        assertTrue(row.contains("Experimental"), row)
+        val rows = repo.resolve("docs/jvm-api.md").readText().lines()
+        listOf(LsdProperties.STUDIO_URL, LsdProperties.APP_MODE, LsdProperties.APP_NAME).forEach { key ->
+            val row = rows.single { it.startsWith("| `$key` |") }
+            assertTrue(row.contains("Experimental"), row)
+        }
         val readme = Path.of("README.md").readText()
         assertTrue(readme.contains("## Live capture to LSD Studio (experimental)"))
-        assertTrue(readme.contains("`LsdProperties.STUDIO_URL` is marked `@ExperimentalLsdStudioApi`"))
+        assertTrue(readme.contains("`LsdProperties.STUDIO_URL`, `APP_MODE` and `APP_NAME` are marked `@ExperimentalLsdStudioApi`"))
     }
 
     // `is ExperimentalLsdStudioApi` is not allowed for an opt-in marker, so compare names.
@@ -134,6 +134,9 @@ class ExperimentalStudioApiGuardTest {
 
     private companion object {
         const val MARKER = "io.github.lsdconsulting.lsd.mono.jvm.ExperimentalLsdStudioApi"
+
+        /** The public Studio properties in [LsdProperties]. */
+        val PROPERTY_NAMES = listOf("STUDIO_URL", "APP_MODE", "APP_NAME")
 
         val ALLOWED_OPT_INS =
             listOf(

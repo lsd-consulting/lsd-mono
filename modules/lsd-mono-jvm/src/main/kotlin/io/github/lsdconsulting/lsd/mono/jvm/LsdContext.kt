@@ -91,7 +91,17 @@ public class LsdContext internal constructor() :
 
         /** Guards report-level state: participants, scenarios and [reports]. Reentrant, as `synchronized` is. */
         private val lock = Any()
-        private val reports = CompletedReports(lock)
+        private val reports = CompletedReports(lock, limit = { key -> if (key == AppMode.REPORT_KEY) appMaxScenarios else Int.MAX_VALUE })
+
+        /** App mode: whether it is on, and what is particular to its one report. */
+        private val app = AppMode()
+
+        /** Whether the JVM's shutdown hook is registered for live capture or an app mode report, for tests. */
+        internal val exitHookRegistered: Boolean get() = live.exitHookRegistered
+
+        /** How many scenarios an app mode report keeps; tests lower it. */
+        @Volatile
+        internal var appMaxScenarios: Int = AppMode.DEFAULT_MAX_SCENARIOS
 
         /** Shared by the context's participant registries, so their participants keep registration order. */
         private val participantOrder = AtomicLong()
@@ -101,7 +111,13 @@ public class LsdContext internal constructor() :
         private val jsonMapper = ReportJsonMapper { idGenerator.next() }
 
         /** Streams reports to LSD Studio while they run, when `lsd.mono.studio.url` is set. */
-        private val live = LiveCapture(LiveFrames(jsonMapper), url = LsdProperties::studioUrl)
+        private val live =
+            LiveCapture(
+                LiveFrames(jsonMapper),
+                url = LsdProperties::studioUrl,
+                exitWanted = { app.reportOpen },
+                beforeExit = ::finishAppReport,
+            )
 
         private val scenarios = ScenarioRegistry(this, lock)
         private val binder = EventBinder { idGenerator }
@@ -148,6 +164,72 @@ public class LsdContext internal constructor() :
             key: String = UUID.randomUUID().toString(),
             bindCurrentThread: Boolean = true,
         ): LsdScenario = scenarios.begin(reportKey, key, bindCurrentThread).also { live.begun(reportKey) }
+
+        /**
+         * Begin a scenario for one unit of work in a running application (a request, say), or
+         * return null when app mode is off ([LsdProperties.APP_MODE] with [LsdProperties.STUDIO_URL]
+         * set). For integrations: this is the one hook they use, so each does not build its own.
+         *
+         * The scenario belongs to the run's one report, titled `lsd.mono.app.name` or after the
+         * main class, and is streamed to LSD Studio as it runs, under [title]. It is not bound to
+         * any thread: the integration binds it where the work runs ([LsdScenario.bind]) and
+         * completes it with [LsdScenario.complete], under the same [title], when the work ends. The
+         * report is written when the JVM exits, completing any scenario still running as
+         * [Status.WARN]. It keeps only the last 500 scenarios, and says so when it drops older ones.
+         */
+        @InternalLsdApi
+        public fun beginAppScenario(title: String): LsdScenario? {
+            if (!app.active()) return null
+            return guarded("app scenario", { null }) {
+                // Registered before the closing check. If the run starts closing in between, the exit report leaves this
+                // scenario out (it has no app title yet) and it is discarded unopened just below.
+                val scenario = scenarios.begin(AppMode.REPORT_KEY, UUID.randomUUID().toString(), bindCurrentThread = false)
+                if (!app.begun(scenario, title)) {
+                    discardUnopened(scenario)
+                    return@guarded null
+                }
+                val report = app.reportTitle()
+                app.announce(report, LsdProperties.studioUrl())
+                reportTitle(AppMode.REPORT_KEY, report)
+                streamLive(scenario, title)
+                scenario
+            }
+        }
+
+        /** Takes away a scenario that [beginAppScenario] registered but the closing run refused. It never reached LSD Studio. */
+        private fun discardUnopened(scenario: LsdScenario) {
+            if (scenarios.remove(scenario)) scenario.close()
+            scenarios.forget(scenario)
+        }
+
+        /**
+         * Writes the app mode report at exit (see [beginAppScenario]); a no-op when nothing was captured
+         * or it was written already. From here on [beginAppScenario] returns null.
+         */
+        internal fun finishAppReport() {
+            if (!app.startClosing()) return
+            try {
+                // A scenario that was registered but not yet admitted by app.begun (it raced the exit) is not the run's:
+                // it is left out, and its begin discards it.
+                val written =
+                    writeReport(
+                        app.reportTitle(),
+                        AppMode.REPORT_KEY,
+                        KnownReportSource.API,
+                        stillRunningTitle = app::titleOf,
+                        stillRunningInclude = { app.titleOf(it) != null },
+                    )
+                if (written != null) {
+                    createIndex()
+                } else {
+                    // Nothing to write, but the run's Studio stream is finished all the same.
+                    live.written(AppMode.REPORT_KEY)
+                }
+            } finally {
+                app.written()
+                live.syncExitHook()
+            }
+        }
 
         /**
          * The title [reportKey]'s report will be written with, given before its first scenario
@@ -384,14 +466,14 @@ public class LsdContext internal constructor() :
          * @return the files written; open [ReportFiles.diagramHtml].
          */
         @JvmOverloads
-        public fun completeReport(title: String, reportKey: String? = null): ReportFiles = writeReport(title, reportKey, KnownReportSource.API)
+        public fun completeReport(title: String, reportKey: String? = null): ReportFiles = checkNotNull(writeReport(title, reportKey, KnownReportSource.API))
 
         /**
          * [completeReport] for a test integration: [source] (`junit` or `cucumber`) is recorded in the
          * report's options, and the usage ping counts it once when the report is opened.
          */
         @InternalLsdApi
-        public fun completeReport(title: String, reportKey: String?, source: String): ReportFiles = writeReport(title, reportKey, source, title)
+        public fun completeReport(title: String, reportKey: String?, source: String): ReportFiles = checkNotNull(writeReport(title, reportKey, source, title))
 
         /**
          * [completeReport] for a test integration whose file names come from [fileTitle] rather than
@@ -403,22 +485,28 @@ public class LsdContext internal constructor() :
             reportKey: String?,
             source: String,
             fileTitle: String,
-        ): ReportFiles = writeReport(title, reportKey, source, fileTitle)
+        ): ReportFiles = checkNotNull(writeReport(title, reportKey, source, fileTitle))
 
         private fun writeReport(
             title: String,
             reportKey: String?,
             source: String,
             fileTitle: String = title,
-        ): ReportFiles {
-            completeStillRunning(title, reportKey)
+            stillRunningTitle: (LsdScenario) -> String? = { null },
+            stillRunningInclude: (LsdScenario) -> Boolean = { true },
+        ): ReportFiles? {
+            completeStillRunning(title, reportKey, stillRunningTitle, stillRunningInclude)
             val taken =
                 synchronized(lock) {
                     awaitCompletionsLocked(reportKey)
                     // Writing a report has always dropped captures that no scenario was completed for.
                     // Keep that when nothing is running, but say so.
                     if (reportKey == null || scenarios.isEmpty()) dropStrayCaptures(title)
-                    reports.take(reportKey)
+                    // An app run whose scenarios were all discarded, or forgotten by clear(), has nothing to write.
+                    if (reportKey == AppMode.REPORT_KEY && !reports.has(reportKey)) return null
+                    val droppedCount = reports.takeDropped(reportKey)
+                    val kept = reports.take(reportKey)
+                    if (droppedCount > 0 && reportKey == AppMode.REPORT_KEY) listOf(app.droppedNote(droppedCount, appMaxScenarios)) + kept else kept
                 }
             val report = jsonMapper.toReportJson(title, taken, source)
             val written = reportWriter().writeReport(report = report, outputDir = outputDirectory.toPath(), reportKey = reportKey, fileTitle = fileTitle)
@@ -591,11 +679,16 @@ public class LsdContext internal constructor() :
          * [NOT_COMPLETED_NOTE] as their description, so they appear in the report and stop attracting
          * captures. A scenario completed concurrently by its test keeps that completion.
          */
-        private fun completeStillRunning(title: String, reportKey: String?) {
-            val running = scenarios.running(reportKey)
+        private fun completeStillRunning(
+            title: String,
+            reportKey: String?,
+            titleOf: (LsdScenario) -> String? = { null },
+            include: (LsdScenario) -> Boolean = { true },
+        ) {
+            val running = scenarios.running(reportKey).filter(include)
             if (running.isEmpty()) return
             CaptureLog.stillRunning(title, running)
-            running.forEach { complete(it, it.key, NOT_COMPLETED_NOTE, Status.WARN, null) }
+            running.forEach { complete(it, titleOf(it) ?: it.key, NOT_COMPLETED_NOTE, Status.WARN, null) }
         }
 
         /**

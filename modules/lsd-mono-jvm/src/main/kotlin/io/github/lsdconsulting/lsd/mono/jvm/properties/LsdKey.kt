@@ -37,6 +37,12 @@ internal enum class LsdKey(
 
     @OptIn(ExperimentalLsdStudioApi::class)
     STUDIO_URL(LsdProperties.STUDIO_URL, null),
+
+    @OptIn(ExperimentalLsdStudioApi::class)
+    APP_MODE(LsdProperties.APP_MODE, "false"),
+
+    @OptIn(ExperimentalLsdStudioApi::class)
+    APP_NAME(LsdProperties.APP_NAME, null),
     ;
 
     /** The value the user set under the key, else [default]. */
