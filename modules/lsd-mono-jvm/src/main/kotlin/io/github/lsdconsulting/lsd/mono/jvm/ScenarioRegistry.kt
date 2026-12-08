@@ -45,8 +45,15 @@ internal class ScenarioRegistry(
 
     fun findByCorrelationId(id: String): LsdScenario? = active.values.firstOrNull { it.correlationId == id }
 
-    /** The only running scenario; null when none or several are running. */
-    fun onlyRunning(): LsdScenario? = active.values.toList().singleOrNull()
+    /**
+     * The only running scenario; null when none or several are running. App mode's scenarios are not
+     * counted: each is one request of a running application, not "the test that is running", so work
+     * that belongs to no scenario (a scheduled job, a plain thread) must not be drawn into one.
+     */
+    fun onlyRunning(): LsdScenario? = runningOutsideAppMode().singleOrNull()
+
+    /** The running scenarios that are not app mode's. */
+    private fun runningOutsideAppMode(): List<LsdScenario> = active.values.filter { it.reportKey != AppMode.REPORT_KEY }
 
     fun isActive(scenario: LsdScenario): Boolean = isDefault(scenario) || active[scenario.key] === scenario
 
@@ -82,7 +89,7 @@ internal class ScenarioRegistry(
     /** Where an unscoped call goes: the bound scenario, the only running one, or the default. */
     fun target(): LsdScenario {
         current()?.let { return it }
-        val running = active.values.toList()
+        val running = runningOutsideAppMode()
         if (running.size == 1) return running.single()
         if (running.size > 1 && !warnedAmbiguous) {
             warnedAmbiguous = true

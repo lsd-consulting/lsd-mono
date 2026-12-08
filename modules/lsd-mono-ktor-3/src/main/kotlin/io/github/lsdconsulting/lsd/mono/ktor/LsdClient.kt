@@ -199,7 +199,7 @@ internal class ClientCapture(
     @OptIn(InternalAPI::class)
     private suspend fun body(
         call: HttpClientCall,
-        replied: (Any?) -> Unit,
+        replied: Bodies.Once,
     ): HttpClientCall? {
         val response = call.response
         val contentType = response.contentType()?.toString()

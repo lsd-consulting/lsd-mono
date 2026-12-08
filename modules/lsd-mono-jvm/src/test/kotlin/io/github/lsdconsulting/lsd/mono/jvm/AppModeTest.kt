@@ -276,4 +276,80 @@ class AppModeTest {
             assertEquals(1, types(studio.frames).count { it == "report.done" })
         }
     }
+
+    @Test
+    fun `clear forgets a run that has finished, so a test can begin another`() {
+        TestStudio().use { studio ->
+            appOn(studio)
+            val lsd = LsdContext()
+            request(lsd, "GET /orders")
+            lsd.finishAppReport()
+            assertNull(lsd.beginAppScenario("GET /orders"), "the run is over")
+            assertFalse(lsd.exitHookRegistered)
+
+            lsd.clear()
+
+            val again = checkNotNull(lsd.beginAppScenario("GET /orders")) { "clear starts a new run" }
+            assertTrue(lsd.exitHookRegistered, "the new run is open again")
+            again.discard()
+            lsd.finishAppReport()
+            assertHookGone(lsd)
+        }
+    }
+
+    @Test
+    fun `clear forgets the report title too, so the next run takes the name set by then`() {
+        TestStudio().use { studio ->
+            appOn(studio)
+            val lsd = LsdContext()
+            request(lsd, "GET /orders")
+            lsd.finishAppReport()
+
+            lsd.clear()
+            val first = reportFiles().single()
+            System.setProperty(LsdProperties.APP_NAME, "Renamed app")
+            request(lsd, "GET /orders")
+            lsd.finishAppReport()
+
+            val second = reportFiles().single { it != first }
+            assertEquals("Renamed app", (Json.parse(second.readText()) as JsonObject).string("title"))
+        }
+    }
+
+    private fun labelsOf(scenario: JsonObject): List<String?> =
+        scenario.objects("events").filter { it["kind"] == "message" }.map { it.string("label") }
+
+    @Test
+    fun `work that belongs to no scenario is not drawn into the only app scenario running`() {
+        TestStudio().use { studio ->
+            appOn(studio)
+            val lsd = LsdContext()
+            val held = checkNotNull(lsd.beginAppScenario("GET /held"))
+            // A scheduled job, or a plain thread: no scenario is bound to it.
+            val thread = Thread { lsd.call("Job", "Database", "a background query") }
+            thread.start()
+            thread.join()
+            assertNull(lsd.runningScenario(), "an app scenario is not the one running scenario")
+            held.complete("GET /held")
+            lsd.finishAppReport()
+
+            val scenarios = scenarios()
+            assertEquals(listOf("GET /held"), scenarios.map { it.string("title") })
+            assertEquals(emptyList<String?>(), labelsOf(scenarios.single()))
+        }
+    }
+
+    @Test
+    fun `outside app mode, work that belongs to no scenario still goes to the only running test scenario`() {
+        val lsd = LsdContext()
+        val test = lsd.beginScenario(reportKey = "r", key = "test", bindCurrentThread = false)
+        val thread = Thread { lsd.call("Job", "Database", "a background query") }
+        thread.start()
+        thread.join()
+        assertEquals(test, lsd.runningScenario())
+        test.complete("test")
+        val report = lsd.completeReport("r", "r")
+        val scenarios = (Json.parse(report.reportJson.readText()) as JsonObject).objects("scenarios")
+        assertEquals(listOf("a background query"), labelsOf(scenarios.single()))
+    }
 }
