@@ -40,6 +40,8 @@ internal class LiveCapture(
     queueCapacity: Int = 10_000,
     keepAlive: Duration = Duration.ofSeconds(30),
     exitHooks: LiveExitHooks = RuntimeExitHooks,
+    exitWanted: () -> Boolean = { false },
+    private val beforeExit: () -> Unit = {},
     private val warn: (String) -> Unit = { message -> logger.log(WARNING, message) },
 ) {
     private val streams = ConcurrentHashMap<String, Stream>()
@@ -71,7 +73,15 @@ internal class LiveCapture(
         }
 
     /** The JVM's shutdown hook: there while live capture is on and a stream is open or still being finished. */
-    private val exitHook = ExitHookRegistration(exitHooks, wanted = { !off && (streams.isNotEmpty() || finishing.isNotEmpty()) }, run = ::flushOnExit)
+    private val exitHook =
+        ExitHookRegistration(
+            exitHooks,
+            wanted = { exitWanted() || (!off && (streams.isNotEmpty() || finishing.isNotEmpty())) },
+            run = ::flushOnExit,
+        )
+
+    /** [exitWanted] changed: register or remove the shutdown hook to match. */
+    fun syncExitHook() = quietly { exitHook.sync() }
 
     /** How many reports [written] is finishing now, for tests. */
     internal val finishingCount: Int get() = finishing.size
@@ -204,9 +214,21 @@ internal class LiveCapture(
      * exit could otherwise cut short. No report opens after it runs, and each is finished once:
      * leaving [streams] is what claims one. A scenario still running goes as it is: LSD Studio
      * stores it without an end, as still capturing. Never throws.
+     *
+     * In app mode [beforeExit] writes the run's report first, and that waits up to [flushTimeout]
+     * for its stream to be stored (see [written]). Then this waits up to another [flushTimeout]
+     * for what is left, so an exit can take up to twice [flushTimeout] in all when LSD Studio
+     * does not answer.
      */
     internal fun flushOnExit() {
+        // No report opens from here on, so app mode's report (written next) cannot be followed by a second stream for it.
         exiting = true
+        // App mode writes its report first, which finishes its own stream the usual way, before anything else is cut off.
+        try {
+            beforeExit()
+        } catch (_: Throwable) {
+            // The JVM is exiting: there is nobody to tell, and nothing to hold up.
+        }
         try {
             if (off) return
             val deadline = System.nanoTime() + flushTimeout.toNanos()

@@ -446,6 +446,8 @@ public final class io/github/lsdconsulting/lsd/mono/jvm/domain/Status : java/lan
 }
 
 public final class io/github/lsdconsulting/lsd/mono/jvm/properties/LsdProperties {
+	public static final field APP_MODE Ljava/lang/String;
+	public static final field APP_NAME Ljava/lang/String;
 	public static final field CUCUMBER_SPLIT_BY_STEPS Ljava/lang/String;
 	public static final field DETERMINISTIC_IDS Ljava/lang/String;
 	public static final field GENERATED_AT Ljava/lang/String;

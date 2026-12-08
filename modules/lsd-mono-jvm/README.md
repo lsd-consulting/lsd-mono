@@ -180,7 +180,37 @@ Studio is running. It is off when the property is unset, and it works the same f
   [protocol](../lsd-mono-studio/README.md#live-capture-protocol-152). The sender's tests check
   every frame against that schema and fixtures.
 
-`LsdProperties.STUDIO_URL` is marked `@ExperimentalLsdStudioApi`: the name and behaviour can
+### App mode: a running application
+
+Tests are not the only thing worth watching. With `lsd.mono.app.mode=true` (or `LSD_MONO_APP_MODE`)
+**and** `lsd.mono.studio.url` set, an application you run by hand is captured as one report for the
+whole run, with one scenario per unit of work (a request, say) streamed to LSD Studio as it happens.
+It is off by default, has no effect without a Studio URL, and logs one line at startup saying it is
+on. It is for local development: leave it off in production.
+
+```properties
+lsd.mono.studio.url=ws://127.0.0.1:7357/ws/captures
+lsd.mono.app.mode=true
+lsd.mono.app.name=Orders service   # optional; default: the main class, or the jar's name
+```
+
+- **The report:** it is titled `lsd.mono.app.name`, else after the main class. The title is decided
+  when the first scenario begins and used for the Studio stream and the file written at exit. The
+  main class is read from the JVM's launch command, which can mislead: a jar path with spaces is cut
+  at the first space, and a Spring Boot executable jar reports its launcher class (`JarLauncher`).
+  Set `lsd.mono.app.name` in those cases. Its scenarios
+  stream to LSD Studio as they run, and the report file is written, and its Studio stream
+  finished, when the JVM exits (the same shutdown hook as a killed test run, above). A request still
+  running then is written as a warning. A kill that cannot be caught (SIGKILL) writes no file.
+- **Bounded:** the file keeps the last 500 scenarios, and a first scenario says how many older ones
+  it dropped. LSD Studio had every one of them as it happened.
+- **Who starts a scenario:** an integration, through one internal hook, `LsdContext.beginAppScenario`
+  (`@InternalLsdApi`). It returns null when app mode is off. The integration binds the scenario
+  where the work runs and completes it when the work ends. This release has the core only: no
+  integration calls it yet, so by itself it captures nothing (a per-request scenario in the Ktor
+  plugin, and `wireRun` in the Gradle plugin, are next).
+
+`LsdProperties.STUDIO_URL`, `APP_MODE` and `APP_NAME` are marked `@ExperimentalLsdStudioApi`: the names and behaviour can
 change in any release until the protocol reaches 1.0.
 
 ## API reference

@@ -357,6 +357,8 @@ a feature off.
 | `lsd.mono.scenario.inheritBinding` | `true` | `false` stops threads inheriting the scenario of the thread that started them, see [Threads](#threads-and-parallel-tests) |
 | `lsd.mono.timing.orderByStartedAt` | `source` | Clock ordering of events with a start time but no measured duration: `false`, `source` (same source; also `true`) or `all`. Moved events are marked `order: CLOCK`, see [Timing](#timing) |
 | `lsd.mono.studio.url` | unset | Experimental: stream each report to LSD Studio while tests run, for example `ws://127.0.0.1:7357/ws/captures`, see [Live capture to LSD Studio](../modules/lsd-mono-jvm/README.md#live-capture-to-lsd-studio-experimental) |
+| `lsd.mono.app.mode` | `false` | Experimental: capture a running application as one report, with a scenario per request from an integration that supports it. Only with `lsd.mono.studio.url` set, and for local development, see [App mode](../modules/lsd-mono-jvm/README.md#app-mode-a-running-application) |
+| `lsd.mono.app.name` | unset | Experimental: the title of the app mode report. Default: the application's main class (or its jar's name) |
 
 Settings made in code rather than by property:
 
