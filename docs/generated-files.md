@@ -69,6 +69,7 @@ files, so `verifyGenerated` does not need to know about them.
 | `modules/lsd-mono-junit-jupiter/docs/readme/diagram.png` | `./gradlew :modules:lsd-mono-junit-jupiter:readmeSamples` |
 | `modules/lsd-mono-cucumber-8/docs/readme/diagram.png` | `./gradlew :modules:lsd-mono-cucumber-8:readmeSamples` |
 | All of the above | `./gradlew readmeSamples` |
+| `modules/lsd-mono-studio/docs/live-from-your-tests.gif` and `.png` | `./gradlew :modules:lsd-mono-junit-jupiter:liveDemoGif` |
 | `modules/lsd-mono-report-html/ui/checks/snapshots/*.png` (check:ux baselines) | In `modules/lsd-mono-report-html/ui`, with port 4179 free: `npm run check:ux -- --update-snapshots`. Review the changed PNGs before you commit them |
 | `docs/perf-results.md`, `docs/perf-screenshots/*.png` | A dated, hand-written measurement record. Redo it by hand when you re-measure (see `docs/perf`) |
 
