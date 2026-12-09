@@ -29,6 +29,9 @@ internal object SpringScenarios {
     const val CALLER_HEADER: String = LsdHeaders.CALLER
 
     private val running = CopyOnWriteArrayList<LsdScenario>()
+
+    /** The ones of [running] that are a request of an app in app mode (see [AppRequest]): never what another call falls back to. */
+    private val apps = ConcurrentHashMap.newKeySet<LsdScenario>()
     private val inbound = ConcurrentHashMap<LsdScenario, ConcurrentLinkedDeque<String>>()
     private val declared = ConcurrentHashMap<LsdScenario, MutableSet<String>>()
     private val published = ConcurrentHashMap<String, LsdScenario>()
@@ -59,8 +62,18 @@ internal object SpringScenarios {
         running += scenario
     }
 
+    /** How many requests of an app in app mode are still being served (for tests that wait for the last reply to be drawn). */
+    fun appsInFlight(): Int = apps.size
+
+    /** [scenario] is one request of an app in app mode: running like a test's, except that nothing falls back to it. */
+    fun startedApp(scenario: LsdScenario) {
+        apps += scenario
+        running += scenario
+    }
+
     fun finished(scenario: LsdScenario) {
         running -= scenario
+        apps -= scenario
         inbound.remove(scenario)
         declared.remove(scenario)
         published.values.removeIf { it == scenario }
@@ -84,7 +97,8 @@ internal object SpringScenarios {
         lsd.findScenarioByHeader(headerValue)?.let { return it }
         current()?.let { return it.scenario }
         lsd.currentScenario()?.takeIf { it in running }?.let { return it }
-        return running.singleOrNull()
+        // Not an app request's: with one in flight, the next request or a background call would join it.
+        return running.filter { it !in apps }.singleOrNull()
     }
 
     fun enter(scenario: LsdScenario, spanId: String) {

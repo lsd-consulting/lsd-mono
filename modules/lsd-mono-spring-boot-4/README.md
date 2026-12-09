@@ -144,6 +144,15 @@ The shop calls Inventory and Pricing over HTTP, saves the order through `OrderRe
 
 Build it yourself with `./gradlew :modules:lsd-mono-spring-boot-4:sampleReport` and open `modules/lsd-mono-spring-boot-4/build/pages/index.html`.
 
+## App mode: a scenario per request
+
+With app mode on (`lsd.mono.app.mode=true` and `lsd.mono.studio.url` set, see [App mode](../lsd-mono-jvm/README.md#app-mode-a-running-application)), an app you run by hand, with this starter on its classpath, is drawn in LSD Studio as it serves, in Spring MVC and in WebFlux alike. Each request is a scenario of its own, titled by its method and path (`GET /orders`, without the query), holding the request, the reply and the calls the app makes while serving it through a `RestClient`, `RestTemplate`, `WebClient` or `lsd.call(...)` (the calls of a task handed to a Spring-managed executor are carried over too). The scenario is complete once the reply has been written. For an async request (a `Callable`, `DeferredResult`, `SseEmitter`) or a streamed WebFlux reply, that is when the async work or the stream ends, not when the handler returns. An exception that fails the request, or a `5xx` reply, makes it an error scenario. A request whose caller went away (a reset or broken connection, or a reactive exchange that was cancelled or whose reply was cut short) ends as a warning. The report is written when the app exits.
+
+- A request that already belongs to a scenario (a test's, or one named by an `lsd-scenario` header) is drawn into that one, as ever. With app mode off, nothing changes.
+- The title uses the path as it arrived, not the route pattern: the title is given when the scenario begins, before Spring has matched a handler. `/orders/1` and `/orders/2` are two scenarios; the report keeps the last 500.
+- A call made outside any request (a scheduled job, startup work, a plain thread) is never drawn into a request that happens to be in flight, however few there are.
+- A client can have its reply a moment before the filter has drawn it and completed the scenario, because the server writes the reply before the filter unwinds.
+
 ## Names on the diagram
 
 - The app is `spring.application.name`, humanised (`orders-service` → `Orders service`), else `App`.

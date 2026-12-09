@@ -207,8 +207,10 @@ lsd.mono.app.name=Orders service   # optional; default: the main class, or the j
 - **Who starts a scenario:** an integration, through one internal hook, `LsdContext.beginAppScenario`
   (`@InternalLsdApi`). It returns null when app mode is off. The integration binds the scenario
   where the work runs and completes it when the work ends. The Ktor `Lsd` plugin does, for each
-  request ([lsd-mono-ktor-3](../lsd-mono-ktor-3/README.md#app-mode-a-scenario-per-request)); no
-  other integration does yet, so with those alone it captures nothing.
+  request ([lsd-mono-ktor-3](../lsd-mono-ktor-3/README.md#app-mode-a-scenario-per-request)), and so
+  does the Spring Boot starter, in Spring MVC and WebFlux
+  ([lsd-mono-spring-boot-4](../lsd-mono-spring-boot-4/README.md#app-mode-a-scenario-per-request));
+  no other integration does yet, so with those alone it captures nothing.
 - **Starting it from Gradle:** `lsdStudio { wireRun = true }` in the
   [Gradle plugin](../lsd-mono-studio/README.md#watching-a-running-app-experimental) sets the three
   properties on `run` and `bootRun` whenever Studio is running.
