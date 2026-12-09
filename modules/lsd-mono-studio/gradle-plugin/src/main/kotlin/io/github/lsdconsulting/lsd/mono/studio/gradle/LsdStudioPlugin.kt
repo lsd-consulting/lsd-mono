@@ -4,6 +4,7 @@ import com.github.gradle.node.NodeExtension
 import com.github.gradle.node.NodePlugin
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.testing.Test
 
 /**
@@ -22,6 +23,7 @@ public class LsdStudioPlugin : Plugin<Project> {
         extension.npmCommand.convention("npm")
         extension.studioPackage.convention(gradleProperty)
         extension.wireTests.convention(true)
+        extension.wireRun.convention(false)
         extension.downloadNode.convention(false)
         extension.nodeVersion.convention(DEFAULT_NODE_VERSION)
         // Resolve the Gradle user home now: providers that capture the Project break the configuration cache.
@@ -73,10 +75,26 @@ public class LsdStudioPlugin : Plugin<Project> {
             task.doFirst(wiring)
             task.jvmArgumentProviders.add(wiring)
         }
+        // The application plugin's run and Spring Boot's bootRun, by name: other JavaExec tasks are the build's own business.
+        project.tasks.withType(JavaExec::class.java).configureEach { task ->
+            if (task.name !in RUN_TASKS) return@configureEach
+            val wiring =
+                StudioUrlWiring(
+                    extension.port,
+                    extension.wireRun,
+                    extension.studioPackage,
+                    project.layout.projectDirectory.asFile,
+                    StudioUrlWiring.Target.App(project.name),
+                )
+            task.doFirst(wiring)
+            task.jvmArgumentProviders.add(wiring)
+        }
     }
 
     public companion object {
         private const val UNSET = "\u0000unset"
+
+        private val RUN_TASKS = setOf("run", "bootRun")
 
         /** The Node.js version [LsdStudioExtension.downloadNode] fetches by default. */
         public const val DEFAULT_NODE_VERSION: String = "22.22.0"

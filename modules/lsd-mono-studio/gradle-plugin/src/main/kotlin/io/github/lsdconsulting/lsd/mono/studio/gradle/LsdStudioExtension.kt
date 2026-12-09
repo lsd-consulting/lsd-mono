@@ -41,6 +41,16 @@ public abstract class LsdStudioExtension {
      */
     public abstract val wireTests: Property<Boolean>
 
+    /**
+     * Point the project's `run` and `bootRun` tasks (the `application` and Spring Boot plugins' `JavaExec`
+     * tasks) at LSD Studio when it is running on [port] as they start, so the running app's requests stream
+     * there live in app mode (default false). It passes `-Dlsd.mono.studio.url`, `-Dlsd.mono.app.mode=true`
+     * and `-Dlsd.mono.app.name=<project name>`. Needs a fixed port; a task that already sets the URL is left
+     * alone, one that sets the app mode or name keeps its own, and a run task never fails because Studio is
+     * not running.
+     */
+    public abstract val wireRun: Property<Boolean>
+
     /** Where installed lsd-mono-studio versions are kept (default `<Gradle user home>/caches/lsd-mono-studio`). */
     public abstract val cacheDir: DirectoryProperty
 

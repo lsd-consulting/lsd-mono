@@ -42,6 +42,7 @@ class LsdStudioPluginTest {
         assertTrue(extension.openBrowser.get())
         assertFalse(extension.downloadNode.get())
         assertTrue(extension.wireTests.get())
+        assertFalse(extension.wireRun.get())
 
         val task = project.tasks.named("lsdStudio", LsdStudioTask::class.java).get()
         assertEquals("node", task.nodeCommand.get())

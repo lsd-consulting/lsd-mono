@@ -64,6 +64,7 @@ Options, all optional, in an `lsdStudio { }` block in your build file:
 | `expose`        | `false`                                     | Listen on every interface, not only this one (see the warning above)    |
 | `openBrowser`   | `true`                                      | Open Studio in the browser once it is up (never on CI)                  |
 | `wireTests`     | `true`                                      | Point the project's `Test` tasks at a running Studio (below)            |
+| `wireRun`       | `false`                                     | Point `run` and `bootRun` at a running Studio, in app mode (below)      |
 | `studioPackage` | the plugin's version                        | Another lsd-mono-studio: an exact npm version, a `.tgz`, or a directory |
 | `cacheDir`      | `<Gradle user home>/caches/lsd-mono-studio` | Where installed lsd-mono-studio versions are kept                       |
 | `nodeCommand`   | `node`                                      | The Node.js to run                                                      |
@@ -98,6 +99,28 @@ lsdStudio {
     wireTests = false
 }
 ```
+
+### Watching a running app (experimental)
+
+`wireRun` does the same for an app you start by hand, so `./gradlew run` (the `application`
+plugin) or `./gradlew bootRun` draws the app's own requests in Studio as it serves them:
+
+```kotlin
+lsdStudio {
+    wireRun = true
+}
+```
+
+While Studio is running on `port`, the plugin gives `run` and `bootRun` (only those two, by name)
+`-Dlsd.mono.studio.url`, `-Dlsd.mono.app.mode=true` and `-Dlsd.mono.app.name=<the project's name>`.
+The check, and its limits, are those of `wireTests` above: Studio must answer as LSD Studio on
+a fixed port, a task that already sets `lsd.mono.studio.url` is left alone, and `run` starts as
+usual when Studio is not up. A task that sets `lsd.mono.app.mode` or `lsd.mono.app.name` itself, as
+a system property, a JVM argument or an environment variable, keeps its own. Set
+`systemProperty("lsd.mono.app.name", "Orders service")` on the task to name the report
+differently. What is drawn depends on the integration: today, a Ktor app with `install(Lsd)`
+(see [App mode](../lsd-mono-jvm/README.md#app-mode-a-running-application)). The report is written
+when the app exits.
 
 ## Three ways in
 
