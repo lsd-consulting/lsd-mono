@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.studio.gradle
 
+import org.gradle.process.CommandLineArgumentProvider
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -124,7 +125,7 @@ class StudioUrlWiringTest {
                         project.provider { enabled },
                         project.provider { "lsd-mono-studio@1.0.0" },
                         project.projectDir,
-                        "orders",
+                        StudioUrlWiring.Target.App("orders"),
                     )
                 wiring.execute(run)
                 return wiring.asArguments().toList()
@@ -142,6 +143,10 @@ class StudioUrlWiringTest {
             assertEquals(listOf(url, "-Dlsd.mono.app.mode=true"), args { jvmArgs("-Dlsd.mono.app.name=mine") })
             assertEquals(listOf(url), args { jvmArgs("-Dlsd.mono.app.name=mine", "-Dlsd.mono.app.mode") })
             assertEquals(emptyList<String>(), args { jvmArgs("-Dlsd.mono.studio.url=ws://elsewhere") })
+            assertEquals(
+                listOf(url, "-Dlsd.mono.app.mode=true"),
+                args { jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dlsd.mono.app.name=mine") }) },
+            )
         }
     }
 
@@ -150,7 +155,14 @@ class StudioUrlWiringTest {
         val project = ProjectBuilder.builder().build()
         val run = project.tasks.create("run", org.gradle.api.tasks.JavaExec::class.java)
         val closed = ServerSocket(0).use { it.localPort }
-        val wiring = StudioUrlWiring(project.provider { closed }, project.provider { true }, project.provider { null }, project.projectDir, "orders")
+        val wiring =
+            StudioUrlWiring(
+                project.provider { closed },
+                project.provider { true },
+                project.provider { null },
+                project.projectDir,
+                StudioUrlWiring.Target.App("orders"),
+            )
         wiring.url = "ws://stale"
         wiring.appArguments = listOf("-Dlsd.mono.app.mode=true")
         wiring.execute(run)
@@ -160,7 +172,7 @@ class StudioUrlWiringTest {
     @Test
     fun `a Studio of another version is named as streaming the app`() {
         server("HTTP/1.1 200 OK\r\nX-LSD-Studio: 0.0.1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]") { port ->
-            val mismatch = (StudioUrlWiring.probe(port, "1.0.0", "the app") as StudioUrlWiring.Probe.Running).mismatch
+            val mismatch = (StudioUrlWiring.probe(port, "1.0.0", StudioUrlWiring.Target.App("orders")) as StudioUrlWiring.Probe.Running).mismatch
             assertEquals(
                 "LSD Studio 0.0.1 is running on http://127.0.0.1:$port, but this build runs LSD Studio 1.0.0: " +
                     "the app streams to it anyway, but its live view may not line up with it.",

@@ -19,16 +19,16 @@ import java.net.URI
  * sees whether the user already set the URL on the task, and as a JVM argument provider. Nothing it
  * holds is an input: whether Studio is up never makes a test out of date.
  *
- * With an [appName] it wires a `JavaExec` run task instead (`wireRun`, #225): the JVM also gets
- * `-Dlsd.mono.app.mode=true` and `-Dlsd.mono.app.name=<appName>`, each unless the task already sets it,
- * so the running app's requests are captured as scenarios in one live report.
+ * For [Target.App] it wires a `JavaExec` run task instead (`wireRun`, #225): the JVM also gets
+ * `-Dlsd.mono.app.mode=true` and `-Dlsd.mono.app.name=<the app name>`, each unless the task already sets it,
+ * so an integration can capture the running app in one live report (today, Ktor's `Lsd` plugin per request).
  */
 internal class StudioUrlWiring(
     @get:Internal val port: Provider<Int>,
     @get:Internal val enabled: Provider<Boolean>,
     @get:Internal val studioPackage: Provider<String>,
     @get:Internal val projectDir: File,
-    @get:Internal val appName: String? = null,
+    @get:Internal val target: Target = Target.Tests,
 ) : Action<Task>,
     CommandLineArgumentProvider {
     @get:Internal
@@ -43,27 +43,24 @@ internal class StudioUrlWiring(
         url = null
         appArguments = emptyList()
         if (!enabled.get()) return
-        val test = task as JavaForkOptions
-        val app = appName != null
-        val streamer = if (app) "the app" else "tests"
-        val notPointed = if (app) "the app is not pointed at it" else "tests are not pointed at it"
-        val jvmArgs = test.jvmArgs.orEmpty() + providerArguments(test)
-        if (userSet(test.systemProperties, test.environment, jvmArgs)) {
+        val jvm = task as JavaForkOptions
+        val jvmArgs = jvm.jvmArgs.orEmpty() + providerArguments(jvm)
+        if (userSet(jvm.systemProperties, jvm.environment, jvmArgs)) {
             logger.info("LSD Studio: {} already sets {}, so it is left as it is.", task.path, STUDIO_URL_PROPERTY)
             return
         }
         val port = port.get()
         if (port == 0) {
-            logger.info("LSD Studio: lsdStudio { port = 0 } picks a port at random, so {}.", notPointed)
+            logger.info("LSD Studio: lsdStudio { port = 0 } picks a port at random, so {}.", target.notPointed)
             return
         }
-        when (val result = probe(port, expectedVersion(studioPackage.orNull, projectDir), streamer)) {
+        when (val result = probe(port, expectedVersion(studioPackage.orNull, projectDir), target)) {
             is Probe.Running -> {
                 result.mismatch?.let { logger.warn(it) }
                 url = result.url
-                if (appName != null) appArguments = appModeArguments(appName, test, jvmArgs)
+                if (target is Target.App) appArguments = appModeArguments(target.appName, jvm, jvmArgs)
                 logger.lifecycle(
-                    if (app) "LSD Studio is running: {} streams the app's requests to {}" else "LSD Studio is running: {} streams its reports to {}",
+                    target.runningMessage,
                     task.path,
                     result.url,
                 )
@@ -74,7 +71,7 @@ internal class StudioUrlWiring(
                     port,
                     task.path,
                 )
-            is Probe.NotRunning -> logger.info("LSD Studio: not running on port {} ({}), so {}.", port, result.why, notPointed)
+            is Probe.NotRunning -> logger.info("LSD Studio: not running on port {} ({}), so {}.", port, result.why, target.notPointed)
         }
     }
 
@@ -83,12 +80,12 @@ internal class StudioUrlWiring(
     /** App mode and the app's name, each left out when the run task already sets it. */
     private fun appModeArguments(
         name: String,
-        task: JavaForkOptions,
+        jvm: JavaForkOptions,
         jvmArgs: List<String>,
     ): List<String> =
         listOfNotNull(
-            "-D$APP_MODE_PROPERTY=true".takeUnless { userSet(task.systemProperties, task.environment, jvmArgs, APP_MODE_PROPERTY, APP_MODE_ENV) },
-            "-D$APP_NAME_PROPERTY=$name".takeUnless { userSet(task.systemProperties, task.environment, jvmArgs, APP_NAME_PROPERTY, APP_NAME_ENV) },
+            "-D$APP_MODE_PROPERTY=true".takeUnless { userSet(jvm.systemProperties, jvm.environment, jvmArgs, APP_MODE_PROPERTY, APP_MODE_ENV) },
+            "-D$APP_NAME_PROPERTY=$name".takeUnless { userSet(jvm.systemProperties, jvm.environment, jvmArgs, APP_NAME_PROPERTY, APP_NAME_ENV) },
         )
 
     private fun providerArguments(task: JavaForkOptions): List<String> =
@@ -103,6 +100,35 @@ internal class StudioUrlWiring(
                     emptyList()
                 }
             }
+
+    /**
+     * What is wired, with the wording of its log messages: the project's `Test` tasks, or its `run` and `bootRun` tasks
+     * in app mode ([App.appName] is the name passed as `lsd.mono.app.name`).
+     */
+    internal sealed interface Target {
+        /** "... so <this>." */
+        val notPointed: String
+
+        /** When Studio is running, with the task path and the URL. */
+        val runningMessage: String
+
+        /** The end of the warning when the running Studio is of another version. */
+        val mismatchTail: String
+
+        data object Tests : Target {
+            override val notPointed = "tests are not pointed at it"
+            override val runningMessage = "LSD Studio is running: {} streams its reports to {}"
+            override val mismatchTail = "tests stream to it anyway, but its live view may not line up with them."
+        }
+
+        data class App(
+            val appName: String,
+        ) : Target {
+            override val notPointed = "the app is not pointed at it"
+            override val runningMessage = "LSD Studio is running: {} puts the app in app mode for {}"
+            override val mismatchTail = "the app streams to it anyway, but its live view may not line up with it."
+        }
+    }
 
     /** What the port check found. */
     internal sealed interface Probe {
@@ -178,7 +204,7 @@ internal class StudioUrlWiring(
         fun probe(
             port: Int,
             expected: String?,
-            streamer: String = "tests",
+            target: Target = Target.Tests,
         ): Probe {
             val base = "http://127.0.0.1:$port"
             val connection = URI("$base/api/reports").toURL().openConnection() as HttpURLConnection
@@ -196,7 +222,7 @@ internal class StudioUrlWiring(
                                 "ws://127.0.0.1:$port/ws/captures",
                                 verdict.warning?.let {
                                     "LSD Studio ${verdict.version} is running on $base, but this build runs LSD Studio $expected: " +
-                                        "$streamer ${if (streamer == "tests") "stream" else "streams"} to it anyway, but its live view may not line up with ${if (streamer == "tests") "them" else "it"}."
+                                        target.mismatchTail
                                 },
                             )
                         is StudioProbe.Verdict.InUse -> Probe.NotRunning(

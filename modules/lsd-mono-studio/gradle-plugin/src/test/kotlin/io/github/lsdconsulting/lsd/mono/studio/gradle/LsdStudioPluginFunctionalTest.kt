@@ -887,7 +887,7 @@ class LsdStudioPluginFunctionalTest {
             assertEquals("ws://127.0.0.1:$port/ws/captures", appProp(result.output, "lsd.mono.studio.url"))
             assertEquals("true", appProp(result.output, "lsd.mono.app.mode"))
             assertEquals("studio-user", appProp(result.output, "lsd.mono.app.name"))
-            assertTrue(result.output.contains("LSD Studio is running: :run streams the app's requests to ws://127.0.0.1:$port/ws/captures"), result.output)
+            assertTrue(result.output.contains("LSD Studio is running: :run puts the app in app mode for ws://127.0.0.1:$port/ws/captures"), result.output)
         }
     }
 
@@ -948,7 +948,7 @@ class LsdStudioPluginFunctionalTest {
     }
 
     @Test
-    fun `bootRun is wired like run`() {
+    fun `a JavaExec named bootRun, standing in for Spring Boot's, is wired like run`() {
         imposter(studioReply("200 OK", studioVersion)) { port ->
             runProject("port = $port\nwireRun = true")
             projectDir.resolve("build.gradle.kts").appendText(

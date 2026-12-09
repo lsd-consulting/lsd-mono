@@ -78,7 +78,14 @@ public class LsdStudioPlugin : Plugin<Project> {
         // The application plugin's run and Spring Boot's bootRun, by name: other JavaExec tasks are the build's own business.
         project.tasks.withType(JavaExec::class.java).configureEach { task ->
             if (task.name !in RUN_TASKS) return@configureEach
-            val wiring = StudioUrlWiring(extension.port, extension.wireRun, extension.studioPackage, project.layout.projectDirectory.asFile, project.name)
+            val wiring =
+                StudioUrlWiring(
+                    extension.port,
+                    extension.wireRun,
+                    extension.studioPackage,
+                    project.layout.projectDirectory.asFile,
+                    StudioUrlWiring.Target.App(project.name),
+                )
             task.doFirst(wiring)
             task.jvmArgumentProviders.add(wiring)
         }
