@@ -208,8 +208,10 @@ lsd.mono.app.name=Orders service   # optional; default: the main class, or the j
   (`@InternalLsdApi`). It returns null when app mode is off. The integration binds the scenario
   where the work runs and completes it when the work ends. The Ktor `Lsd` plugin does, for each
   request ([lsd-mono-ktor-3](../lsd-mono-ktor-3/README.md#app-mode-a-scenario-per-request)); no
-  other integration does yet (`wireRun` in the Gradle plugin is next), so with those alone it
-  captures nothing.
+  other integration does yet, so with those alone it captures nothing.
+- **Starting it from Gradle:** `lsdStudio { wireRun = true }` in the
+  [Gradle plugin](../lsd-mono-studio/README.md#watching-a-running-app-experimental) sets the three
+  properties on `run` and `bootRun` whenever Studio is running.
 
 `LsdProperties.STUDIO_URL`, `APP_MODE` and `APP_NAME` are marked `@ExperimentalLsdStudioApi`: the names and behaviour can
 change in any release until the protocol reaches 1.0.

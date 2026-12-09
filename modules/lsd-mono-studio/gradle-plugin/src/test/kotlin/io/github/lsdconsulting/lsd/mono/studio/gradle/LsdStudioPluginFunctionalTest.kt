@@ -833,6 +833,157 @@ class LsdStudioPluginFunctionalTest {
         assertEquals(TaskOutcome.UP_TO_DATE, again.task(":test")?.outcome, again.output)
     }
 
+    /**
+     * A Java application with the plugin whose `run` task prints the lsd.mono.* system properties it
+     * started with, one per line, as `prop <name>=<value>` (`<unset>` when absent).
+     */
+    private fun runProject(
+        lsdStudio: String,
+        run: String = "",
+    ) {
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                application
+                id("io.github.lsd-consulting.lsd-mono-studio")
+            }
+            application { mainClass = "App" }
+            lsdStudio {
+                $lsdStudio
+            }
+            tasks.run {
+                $run
+            }
+            tasks.register<JavaExec>("other") {
+                classpath = sourceSets.main.get().runtimeClasspath
+                mainClass = "App"
+            }
+            """.trimIndent(),
+        )
+        projectDir.resolve("src/main/java/App.java").apply { parentFile.mkdirs() }.writeText(
+            """
+            public class App {
+                public static void main(String[] args) {
+                    for (String name : new String[] {"lsd.mono.studio.url", "lsd.mono.app.mode", "lsd.mono.app.name"}) {
+                        System.out.println("prop " + name + "=" + System.getProperty(name, "<unset>"));
+                    }
+                }
+            }
+            """.trimIndent(),
+        )
+    }
+
+    private fun appProp(
+        output: String,
+        name: String,
+    ) = output.lines().single { it.startsWith("prop $name=") }.substringAfter("=")
+
+    @Test
+    fun `run starts the app in app mode against a running Studio, named for the project`() {
+        imposter(studioReply("200 OK", studioVersion)) { port ->
+            runProject("port = $port\nwireRun = true")
+            val result = runner("run").build()
+            assertEquals(TaskOutcome.SUCCESS, result.task(":run")?.outcome, result.output)
+            assertEquals("ws://127.0.0.1:$port/ws/captures", appProp(result.output, "lsd.mono.studio.url"))
+            assertEquals("true", appProp(result.output, "lsd.mono.app.mode"))
+            assertEquals("studio-user", appProp(result.output, "lsd.mono.app.name"))
+            assertTrue(result.output.contains("LSD Studio is running: :run streams the app's requests to ws://127.0.0.1:$port/ws/captures"), result.output)
+        }
+    }
+
+    @Test
+    fun `run is left alone unless wireRun is on`() {
+        imposter(studioReply("200 OK", studioVersion)) { port ->
+            runProject("port = $port")
+            val result = runner("run").build()
+            assertEquals("<unset>", appProp(result.output, "lsd.mono.studio.url"))
+            assertEquals("<unset>", appProp(result.output, "lsd.mono.app.mode"))
+        }
+    }
+
+    @Test
+    fun `run starts as usual when Studio is not running`() {
+        val port = ServerSocket(0).use { it.localPort }
+        runProject("port = $port\nwireRun = true")
+        val result = runner("run").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":run")?.outcome, result.output)
+        assertEquals("<unset>", appProp(result.output, "lsd.mono.studio.url"))
+        assertEquals("<unset>", appProp(result.output, "lsd.mono.app.mode"))
+        assertEquals("<unset>", appProp(result.output, "lsd.mono.app.name"))
+    }
+
+    @Test
+    fun `something on the port that is not Studio does not get the app`() {
+        imposter("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]") { port ->
+            runProject("port = $port\nwireRun = true")
+            assertEquals("<unset>", appProp(runner("run").build().output, "lsd.mono.app.mode"))
+        }
+    }
+
+    @Test
+    fun `an app name, app mode or URL the run task already sets is kept`() {
+        imposter(studioReply("200 OK", studioVersion)) { port ->
+            runProject(
+                "port = $port\nwireRun = true",
+                run = "systemProperty(\"lsd.mono.app.name\", \"checkout\")\nsystemProperty(\"lsd.mono.app.mode\", \"false\")",
+            )
+            val named = runner("run").build().output
+            assertEquals("checkout", appProp(named, "lsd.mono.app.name"))
+            assertEquals("false", appProp(named, "lsd.mono.app.mode"))
+            assertEquals("ws://127.0.0.1:$port/ws/captures", appProp(named, "lsd.mono.studio.url"))
+
+            runProject("port = $port\nwireRun = true", run = "systemProperty(\"lsd.mono.studio.url\", \"ws://elsewhere/ws/captures\")")
+            val own = runner("run").build().output
+            assertEquals("ws://elsewhere/ws/captures", appProp(own, "lsd.mono.studio.url"))
+            assertEquals("<unset>", appProp(own, "lsd.mono.app.mode"))
+        }
+    }
+
+    @Test
+    fun `only run and bootRun are wired, not every JavaExec task`() {
+        imposter(studioReply("200 OK", studioVersion)) { port ->
+            runProject("port = $port\nwireRun = true")
+            assertEquals("<unset>", appProp(runner("other").build().output, "lsd.mono.app.mode"))
+        }
+    }
+
+    @Test
+    fun `bootRun is wired like run`() {
+        imposter(studioReply("200 OK", studioVersion)) { port ->
+            runProject("port = $port\nwireRun = true")
+            projectDir.resolve("build.gradle.kts").appendText(
+                """
+
+                tasks.register<JavaExec>("bootRun") {
+                    classpath = sourceSets.main.get().runtimeClasspath
+                    mainClass = "App"
+                }
+                """.trimIndent(),
+            )
+            val output = runner("bootRun").build().output
+            assertEquals("true", appProp(output, "lsd.mono.app.mode"))
+            assertEquals("studio-user", appProp(output, "lsd.mono.app.name"))
+        }
+    }
+
+    @Test
+    fun `run is wired with the configuration cache, and checks Studio again when it is reused`() {
+        imposter(studioReply("200 OK", studioVersion)) { port ->
+            runProject("port = $port\nwireRun = true")
+            val first = runner("run", "--configuration-cache").build()
+            assertTrue(first.output.contains("Configuration cache entry stored"), first.output)
+            assertEquals("true", appProp(first.output, "lsd.mono.app.mode"))
+            val second = runner("run", "--configuration-cache").build()
+            assertTrue(second.output.contains("Configuration cache entry reused"), second.output)
+            assertEquals("true", appProp(second.output, "lsd.mono.app.mode"))
+        }
+        // The same cached configuration, with Studio gone: whether it runs is checked as the app starts.
+        val third = runner("run", "--configuration-cache").build()
+        assertTrue(third.output.contains("Configuration cache entry reused"), third.output)
+        assertEquals(TaskOutcome.SUCCESS, third.task(":run")?.outcome, third.output)
+        assertEquals("<unset>", appProp(third.output, "lsd.mono.app.mode"))
+    }
+
     /** An HTTP reply with [status] and the Studio header valued [version]. */
     private fun studioReply(
         status: String,

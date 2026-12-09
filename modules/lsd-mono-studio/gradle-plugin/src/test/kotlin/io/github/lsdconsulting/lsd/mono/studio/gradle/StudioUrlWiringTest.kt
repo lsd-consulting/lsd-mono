@@ -106,6 +106,69 @@ class StudioUrlWiringTest {
         }
     }
 
+    @Test
+    fun `a run task gets the URL, app mode and the project name, each unless it sets its own`() {
+        server("HTTP/1.1 200 OK\r\nX-LSD-Studio: 0.0.1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]") { port ->
+            val project = ProjectBuilder.builder().build()
+            val url = "-Dlsd.mono.studio.url=ws://127.0.0.1:$port/ws/captures"
+
+            fun args(
+                enabled: Boolean = true,
+                onPort: Int? = null,
+                configure: org.gradle.api.tasks.JavaExec.() -> Unit = {},
+            ): List<String> {
+                val run = project.tasks.create("run${project.tasks.size}", org.gradle.api.tasks.JavaExec::class.java).apply(configure)
+                val wiring =
+                    StudioUrlWiring(
+                        project.provider { onPort ?: port },
+                        project.provider { enabled },
+                        project.provider { "lsd-mono-studio@1.0.0" },
+                        project.projectDir,
+                        "orders",
+                    )
+                wiring.execute(run)
+                return wiring.asArguments().toList()
+            }
+
+            assertEquals(listOf(url, "-Dlsd.mono.app.mode=true", "-Dlsd.mono.app.name=orders"), args())
+            assertEquals(emptyList<String>(), args(enabled = false))
+            assertEquals(emptyList<String>(), args(onPort = 0))
+            assertEquals(emptyList<String>(), args { systemProperty("lsd.mono.studio.url", "ws://elsewhere") })
+            assertEquals(emptyList<String>(), args { environment("LSD_MONO_STUDIO_URL", "ws://elsewhere") })
+            assertEquals(listOf(url, "-Dlsd.mono.app.name=orders"), args { systemProperty("lsd.mono.app.mode", "false") })
+            assertEquals(listOf(url, "-Dlsd.mono.app.name=orders"), args { environment("LSD_MONO_APP_MODE", "false") })
+            assertEquals(listOf(url, "-Dlsd.mono.app.mode=true"), args { systemProperty("lsd.mono.app.name", "mine") })
+            assertEquals(listOf(url, "-Dlsd.mono.app.mode=true"), args { environment("LSD_MONO_APP_NAME", "mine") })
+            assertEquals(listOf(url, "-Dlsd.mono.app.mode=true"), args { jvmArgs("-Dlsd.mono.app.name=mine") })
+            assertEquals(listOf(url), args { jvmArgs("-Dlsd.mono.app.name=mine", "-Dlsd.mono.app.mode") })
+            assertEquals(emptyList<String>(), args { jvmArgs("-Dlsd.mono.studio.url=ws://elsewhere") })
+        }
+    }
+
+    @Test
+    fun `a run task that no Studio answers for gets no arguments, and a stale answer does not carry over`() {
+        val project = ProjectBuilder.builder().build()
+        val run = project.tasks.create("run", org.gradle.api.tasks.JavaExec::class.java)
+        val closed = ServerSocket(0).use { it.localPort }
+        val wiring = StudioUrlWiring(project.provider { closed }, project.provider { true }, project.provider { null }, project.projectDir, "orders")
+        wiring.url = "ws://stale"
+        wiring.appArguments = listOf("-Dlsd.mono.app.mode=true")
+        wiring.execute(run)
+        assertEquals(emptyList<String>(), wiring.asArguments().toList())
+    }
+
+    @Test
+    fun `a Studio of another version is named as streaming the app`() {
+        server("HTTP/1.1 200 OK\r\nX-LSD-Studio: 0.0.1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]") { port ->
+            val mismatch = (StudioUrlWiring.probe(port, "1.0.0", "the app") as StudioUrlWiring.Probe.Running).mismatch
+            assertEquals(
+                "LSD Studio 0.0.1 is running on http://127.0.0.1:$port, but this build runs LSD Studio 1.0.0: " +
+                    "the app streams to it anyway, but its live view may not line up with it.",
+                mismatch,
+            )
+        }
+    }
+
     /** Runs [block] with the port of a server answering every request with [response]. */
     private fun server(
         response: String,
