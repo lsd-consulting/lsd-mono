@@ -80,6 +80,20 @@ internal class AppMode(
         synchronized(lock) { open = false }
     }
 
+    /**
+     * Forget the run: nothing is open, closing or titled. Only [LsdContext.clear] calls it, for test
+     * isolation. Not safe while the exit report is being written on another thread: that write's
+     * [written] would then close the run that [LsdContext.clear] has just started.
+     */
+    fun reset() {
+        synchronized(lock) {
+            open = false
+            closing = false
+            reportTitle = null
+            titles.clear()
+        }
+    }
+
     /** The title a new report gets: `lsd.mono.app.name`, else the application's main class, else "Application". */
     private fun computeTitle(): String = appName()?.trim()?.takeIf { it.isNotEmpty() } ?: mainClassName() ?: DEFAULT_TITLE
 

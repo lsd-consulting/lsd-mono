@@ -36,6 +36,7 @@ internal object ServerSockets {
                     throw e
                 } finally {
                     tap.ended(null)
+                    inbound.drawn()
                 }
             }
         }

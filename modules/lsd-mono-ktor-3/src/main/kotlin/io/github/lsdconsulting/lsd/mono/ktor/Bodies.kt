@@ -93,7 +93,7 @@ internal object Bodies {
     fun respond(
         content: OutgoingContent,
         encoding: String?,
-        shown: (Any?) -> Unit,
+        shown: (Any?, Boolean) -> Unit,
     ): OutgoingContent? {
         val once = Once(shown)
         return try {
@@ -164,21 +164,31 @@ internal object Bodies {
 
     fun isEventStream(contentType: String?): Boolean = contentType?.contains("text/event-stream", ignoreCase = true) == true
 
-    /** Calls [shown] the first time only. */
+    /**
+     * Calls [shown] the first time only, with the body as drawn and whether a stream was closed
+     * before its end. Used as a plain `(Any?) -> Unit` where that does not matter.
+     */
     class Once(
-        private val shown: (Any?) -> Unit,
+        private val shown: (Any?, Boolean) -> Unit,
     ) : (Any?) -> Unit {
+        constructor(shown: (Any?) -> Unit) : this({ data, _ -> shown(data) })
+
         private val done = AtomicBoolean()
 
-        override fun invoke(data: Any?) {
-            if (done.compareAndSet(false, true)) Calls.guarded(Unit) { shown(data) }
+        override fun invoke(data: Any?) = invoke(data, false)
+
+        operator fun invoke(
+            data: Any?,
+            closedEarly: Boolean,
+        ) {
+            if (done.compareAndSet(false, true)) Calls.guarded(Unit) { shown(data, closedEarly) }
         }
     }
 
     /** Keeps the first [LIMIT] bytes that pass, and shows them, once, when the stream ends or is closed. */
     class Keeper(
         private val contentType: String?,
-        private val shown: (Any?) -> Unit,
+        private val shown: Once,
     ) {
         private val kept = ByteArrayOutputStream()
         private var total = 0L
@@ -205,6 +215,7 @@ internal object Bodies {
                         else -> show(kept.toByteArray(), null, contentType)
                     }
                 },
+                closedEarly,
             )
 
         private fun closedAt(): Map<String, Any> =

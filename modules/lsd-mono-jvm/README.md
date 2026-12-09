@@ -206,9 +206,10 @@ lsd.mono.app.name=Orders service   # optional; default: the main class, or the j
   it dropped. LSD Studio had every one of them as it happened.
 - **Who starts a scenario:** an integration, through one internal hook, `LsdContext.beginAppScenario`
   (`@InternalLsdApi`). It returns null when app mode is off. The integration binds the scenario
-  where the work runs and completes it when the work ends. This release has the core only: no
-  integration calls it yet, so by itself it captures nothing (a per-request scenario in the Ktor
-  plugin, and `wireRun` in the Gradle plugin, are next).
+  where the work runs and completes it when the work ends. The Ktor `Lsd` plugin does, for each
+  request ([lsd-mono-ktor-3](../lsd-mono-ktor-3/README.md#app-mode-a-scenario-per-request)); no
+  other integration does yet (`wireRun` in the Gradle plugin is next), so with those alone it
+  captures nothing.
 
 `LsdProperties.STUDIO_URL`, `APP_MODE` and `APP_NAME` are marked `@ExperimentalLsdStudioApi`: the names and behaviour can
 change in any release until the protocol reaches 1.0.

@@ -203,8 +203,9 @@ public class LsdContext internal constructor() :
         }
 
         /**
-         * Writes the app mode report at exit (see [beginAppScenario]); a no-op when nothing was captured
-         * or it was written already. From here on [beginAppScenario] returns null.
+         * Writes the app mode report, as the JVM's shutdown hook does at exit (see [beginAppScenario]);
+         * a no-op when nothing was captured or it was written already. From here on [beginAppScenario]
+         * returns null, until [clear]. For tests (see the test fixture `AppRuns`).
          */
         internal fun finishAppReport() {
             if (!app.startClosing()) return
@@ -538,6 +539,9 @@ public class LsdContext internal constructor() :
                 scenarios.clear()
                 notifyLock()
             }
+            // The app run is forgotten too: a new one can begin, and the shutdown hook goes unless a stream still needs it.
+            app.reset()
+            live.syncExitHook()
             scenarios.unbindCurrentThread()
         }
 

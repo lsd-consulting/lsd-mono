@@ -39,7 +39,7 @@ class BodiesTest {
         encoding: String? = null,
     ) {
         val calls = mutableListOf<Any?>()
-        val passed: OutgoingContent? = Bodies.respond(content, encoding) { calls += it }
+        val passed: OutgoingContent? = Bodies.respond(content, encoding) { data, _ -> calls += data }
         val data: Any? get() = calls.single()
 
         /** What the caller gets: every byte [passed] writes. */
