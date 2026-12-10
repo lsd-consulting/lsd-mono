@@ -211,6 +211,14 @@ lsd.mono.app.name=Orders service   # optional; default: the main class, or the j
   does the Spring Boot starter, in Spring MVC and WebFlux
   ([lsd-mono-spring-boot-4](../lsd-mono-spring-boot-4/README.md#app-mode-a-scenario-per-request));
   no other integration does yet, so with those alone it captures nothing.
+- **Work that belongs to no request:** a capture made through the direct API (`lsd.call(...)`, say)
+  outside any request, such as a scheduled job, startup work or a plain thread, is drawn in a
+  **background scenario** of the app run, titled `Background work`. It is streamed to LSD Studio as
+  it fills. When 200 captures have gone to it, it is completed and the next capture begins a new
+  one, so no background scenario grows without bound. Completed ones are kept in the report like
+  any other scenario, under the 500-scenario limit. The one still running when the app exits is
+  completed as a success. A background scenario sits between the requests it happened between. It
+  is never "the only running scenario", so it does not take captures from a request.
 - **Starting it from Gradle:** `lsdStudio { wireRun = true }` in the
   [Gradle plugin](../lsd-mono-studio/README.md#watching-a-running-app-experimental) sets the three
   properties on `run` and `bootRun` whenever Studio is running.

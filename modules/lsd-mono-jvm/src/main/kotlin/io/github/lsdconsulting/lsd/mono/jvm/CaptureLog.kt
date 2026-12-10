@@ -60,6 +60,14 @@ internal object CaptureLog {
         )
     }
 
+    fun idleExitWaitExpired(waitedMillis: Long) {
+        logger.log(
+            WARNING,
+            "LSD: the app report waited $waitedMillis ms at exit for a capture still being added to a background " +
+                "scenario, and writes it now. A capture that arrives after that is dropped.",
+        )
+    }
+
     fun doubleReply(call: String) {
         logger.log(WARNING, "LSD: ignored a second reply to the call $call. Only the first reply or fail counts.")
     }
