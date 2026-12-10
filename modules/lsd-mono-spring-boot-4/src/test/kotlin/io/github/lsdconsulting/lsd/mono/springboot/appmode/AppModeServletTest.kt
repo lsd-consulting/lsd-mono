@@ -54,6 +54,8 @@ class AppModeServletTest : AppModeContract() {
 
         val report = run.finish()
         assertEquals(0, SpringScenarios.appsInFlight())
-        assertEquals("success", report.scenario("POST /echo").status, report.text)
+        val drawn = report.scenario("POST /echo")
+        assertEquals(listOf("POST /echo", "400 Bad Request"), drawn.labels, drawn.json)
+        assertEquals("success", drawn.status, drawn.json)
     }
 }

@@ -84,10 +84,17 @@ internal class AppRequest private constructor(
                 }
             }
 
-        /** The exception the servlet container wrapped (`ServletException: Request processing failed`), for the error to name. */
+        // By name, up the superclasses, so this needs none of the servers on its classpath, and a subclass counts too.
+        private fun isWrapper(e: Throwable): Boolean =
+            generateSequence<Class<*>>(e.javaClass) { it.superclass }.any { it.name in WRAPPERS }
+
+        /** The exception the servlet container wrapped (`ServletException: Request processing failed`), for the error to name. Bounded: a cause chain may loop, and a wrapper is a few levels at most. */
         private fun unwrapped(failure: Throwable): Throwable {
             var cause = failure
-            while (cause.javaClass.name in WRAPPERS) cause = cause.cause ?: return cause
+            repeat(MAX_CAUSES) {
+                if (!isWrapper(cause)) return cause
+                cause = cause.cause?.takeIf { next -> next !== cause } ?: return cause
+            }
             return cause
         }
 
