@@ -51,13 +51,28 @@ internal class LsdWebFilter(
         val request = exchange.request
         val scenario =
             guarded(null) { SpringScenarios.resolve(request.headers.getFirst(LsdHeaders.SCENARIO)) }
-                ?: return chain.filter(exchange)
+                // Nothing owns this request: in app mode it is a scenario of its own (see AppRequest), begun on subscription.
+                ?: return Mono.defer {
+                    val app = guarded(null) { AppRequest.begin(request.method.name(), request.path.value()) }
+                    if (app == null) chain.filter(exchange) else open(exchange, chain, app.scenario, app)
+                }
+        return open(exchange, chain, scenario, null)
+    }
+
+    /** Reads a small body up front if there is one, then serves the request. */
+    private fun open(
+        exchange: ServerWebExchange,
+        chain: WebFilterChain,
+        scenario: LsdScenario,
+        app: AppRequest?,
+    ): Mono<Void> {
+        val request = exchange.request
         // A small body of known length is read up front and handed to the app again, as the servlet filter does.
         val cache =
             guarded(false) {
                 request.headers.contentLength in 1..Bodies.LIMIT.toLong() && request.headers.contentType?.type != "multipart"
             }
-        if (!cache) return Mono.defer { serve(exchange, chain, scenario, null) }
+        if (!cache) return Mono.defer { serve(exchange, chain, scenario, null, app) }
         return DataBufferUtils
             .join(request.body)
             .map { joined ->
@@ -66,8 +81,12 @@ internal class LsdWebFilter(
                 } finally {
                     DataBufferUtils.release(joined)
                 }
-            }.defaultIfEmpty(ByteArray(0))
-            .flatMap { serve(exchange, chain, scenario, it) }
+            }
+            // The request was never served if its body could not be read: the scenario ends here.
+            .doOnError { app?.end(it, null) }
+            .doOnCancel { app?.end(null, null, cancelled = true) }
+            .defaultIfEmpty(ByteArray(0))
+            .flatMap { serve(exchange, chain, scenario, it, app) }
     }
 
     /** Called once the server subscribes (from [Mono.defer] or once the body is read), never before. */
@@ -76,6 +95,7 @@ internal class LsdWebFilter(
         chain: WebFilterChain,
         scenario: LsdScenario,
         body: ByteArray?,
+        app: AppRequest?,
     ): Mono<Void> {
         val request = exchange.request
         val names = namesFor(scenario)
@@ -107,9 +127,9 @@ internal class LsdWebFilter(
         return ServedOnThisThread(
             handled
                 .contextWrite { LsdReactor.write(it, work) }
-                .doOnSuccess { finish(null, false, done, scenario, names, caller, id, t0, response, exchange) }
-                .doOnError { finish(it, false, done, scenario, names, caller, id, t0, response, exchange) }
-                .doOnCancel { finish(null, true, done, scenario, names, caller, id, t0, response, exchange) },
+                .doOnSuccess { finish(null, false, done, scenario, names, caller, id, t0, response, exchange, app) }
+                .doOnError { finish(it, false, done, scenario, names, caller, id, t0, response, exchange, app) }
+                .doOnCancel { finish(null, true, done, scenario, names, caller, id, t0, response, exchange, app) },
             work,
         )
     }
@@ -174,40 +194,55 @@ internal class LsdWebFilter(
         t0: Long,
         response: TappedResponse,
         exchange: ServerWebExchange,
+        app: AppRequest?,
     ) {
         if (!done.compareAndSet(false, true)) return
         // The request is left once its reply is drawn, so the test listener can wait for it (see SpringScenarios.settle).
         var leaveNow = true
-        guarded(Unit) {
-            // A failed handler's reply is what the app's error handling writes after this
-            // filter has seen the error: drawn, status and body, as it is written.
-            if (failure != null && !cancelled) {
-                val capture = ErrorCapturingResponse.of(exchange.response)
-                if (capture != null && !capture.isCommitted) {
-                    capture.arm { status, data, headers ->
-                        reply(scenario, names, caller, id, t0, status, data, headers)
-                        SpringScenarios.leave(scenario, id)
+        // What the app scenario ends with: whatever happens drawing the reply, it ends (see AppRequest.end).
+        var replied: Int? = null
+        try {
+            guarded(Unit) {
+                // A failed handler's reply is what the app's error handling writes after this
+                // filter has seen the error: drawn, status and body, as it is written.
+                if (failure != null && !cancelled) {
+                    val capture = ErrorCapturingResponse.of(exchange.response)
+                    if (capture != null && !capture.isCommitted) {
+                        capture.arm { status, data, headers ->
+                            try {
+                                reply(scenario, names, caller, id, t0, status, data, headers)
+                                SpringScenarios.leave(scenario, id)
+                            } finally {
+                                // What the app's error handling made of it: a 4xx is a reply, a 5xx an error.
+                                app?.end(failure.takeIf { status >= SERVER_ERROR && it !is ErrorResponse }, status)
+                            }
+                        }
+                        leaveNow = false
+                        return@guarded
                     }
-                    leaveNow = false
-                    return@guarded
                 }
+                val set = response.statusCode?.value() ?: 200
+                val status =
+                    when {
+                        failure is ErrorResponse -> failure.statusCode.value()
+                        failure != null && set < 400 -> 500
+                        else -> set
+                    }
+                replied = status
+                val data =
+                    when {
+                        cancelled -> response.streamed()
+                        failure != null -> failure.toString()
+                        else -> response.body()
+                    }
+                reply(scenario, names, caller, id, t0, if (cancelled) null else status, data, flatten(response.headers))
             }
-            val set = response.statusCode?.value() ?: 200
-            val status =
-                when {
-                    failure is ErrorResponse -> failure.statusCode.value()
-                    failure != null && set < 400 -> 500
-                    else -> set
-                }
-            val data =
-                when {
-                    cancelled -> response.streamed()
-                    failure != null -> failure.toString()
-                    else -> response.body()
-                }
-            reply(scenario, names, caller, id, t0, if (cancelled) null else status, data, flatten(response.headers))
+        } finally {
+            if (leaveNow) {
+                SpringScenarios.leave(scenario, id)
+                app?.end(failure.takeIf { (replied ?: SERVER_ERROR) >= SERVER_ERROR && it !is ErrorResponse }, replied, cancelled || response.bodyCut)
+            }
         }
-        if (leaveNow) SpringScenarios.leave(scenario, id)
     }
 
     /**
@@ -225,6 +260,8 @@ internal class LsdWebFilter(
     private companion object {
         /** The status and label of a reply the client never waited for. */
         const val CANCELLED = "cancelled"
+
+        private const val SERVER_ERROR = 500
     }
 }
 
@@ -273,8 +310,22 @@ private class TappedResponse(
         if (streaming) guarded(Unit) { sse.copy(buffer) } else tap.copy(buffer)
     }
 
-    override fun writeWith(body: Publisher<out DataBuffer>): Mono<Void> = super.writeWith(Flux.from(body).doOnNext(::copy))
+    /**
+     * True once the server stopped taking the body before it had all been written: the client went away.
+     * (The server may then complete the exchange as if all was well, so this is the only sign of it.)
+     */
+    @Volatile
+    var bodyCut = false
+        private set
+
+    override fun writeWith(body: Publisher<out DataBuffer>): Mono<Void> =
+        super.writeWith(Flux.from(body).doOnNext(::copy).doOnCancel { bodyCut = true })
 
     override fun writeAndFlushWith(body: Publisher<out Publisher<out DataBuffer>>): Mono<Void> =
-        super.writeAndFlushWith(Flux.from(body).map { chunk -> Flux.from(chunk).doOnNext(::copy) })
+        super.writeAndFlushWith(
+            Flux
+                .from(body)
+                .map { chunk -> Flux.from(chunk).doOnNext(::copy).doOnCancel { bodyCut = true } }
+                .doOnCancel { bodyCut = true },
+        )
 }

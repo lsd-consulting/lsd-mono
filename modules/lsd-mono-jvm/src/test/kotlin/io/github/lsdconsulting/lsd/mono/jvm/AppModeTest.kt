@@ -340,6 +340,26 @@ class AppModeTest {
     }
 
     @Test
+    fun `a capture made while no request is running is not drawn into the next request`() {
+        TestStudio().use { studio ->
+            appOn(studio)
+            val lsd = LsdContext()
+            request(lsd, "GET /first")
+            // An idle app: a scheduled job, on a plain thread, with no request in flight.
+            val thread = Thread { lsd.call("Job", "Database", "an idle background query") }
+            thread.start()
+            thread.join()
+            val next = checkNotNull(lsd.beginAppScenario("GET /next"))
+            next.complete("GET /next")
+            lsd.finishAppReport()
+
+            val scenarios = scenarios()
+            assertEquals(listOf("GET /first", "GET /next"), scenarios.map { it.string("title") })
+            assertEquals(emptyList<String?>(), labelsOf(scenarios.last()))
+        }
+    }
+
+    @Test
     fun `outside app mode, work that belongs to no scenario still goes to the only running test scenario`() {
         val lsd = LsdContext()
         val test = lsd.beginScenario(reportKey = "r", key = "test", bindCurrentThread = false)

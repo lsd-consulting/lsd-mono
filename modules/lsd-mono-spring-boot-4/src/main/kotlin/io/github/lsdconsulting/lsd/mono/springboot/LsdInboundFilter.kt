@@ -61,7 +61,11 @@ internal class LsdInboundFilter(
             errorPage(request, response, chain)
             return
         }
-        val scenario = guarded(null) { SpringScenarios.resolve(request.getHeader(LsdHeaders.SCENARIO)) }
+        var app: AppRequest? = null
+        val scenario =
+            guarded(null) { SpringScenarios.resolve(request.getHeader(LsdHeaders.SCENARIO)) }
+                // Nothing owns this request: in app mode it is a scenario of its own (see AppRequest).
+                ?: guarded(null) { AppRequest.begin(request.method, request.requestURI) }?.also { app = it }?.scenario
         if (scenario == null) {
             chain.doFilter(request, response)
             return
@@ -74,6 +78,8 @@ internal class LsdInboundFilter(
                 SpringScenarios.within(SpringScenarios.Current(scenario, drawn)) { chain.doFilter(request, response) }
             } finally {
                 SpringScenarios.leave(scenario, drawn)
+                // The client drew this one, so there is no reply to draw: the request is over with the chain.
+                app?.end(null, null)
             }
             return
         }
@@ -101,7 +107,7 @@ internal class LsdInboundFilter(
                     ).build(),
             )
         }
-        val reply = Reply(scenario, id, caller, t0, tee)
+        val reply = Reply(scenario, id, caller, t0, tee, app)
         SpringScenarios.enter(scenario, id)
         var failure: Throwable? = null
         try {
@@ -174,6 +180,8 @@ internal class LsdInboundFilter(
         val caller: String,
         val t0: Long,
         val tee: TeeResponse,
+        /** Set when this request is a scenario of its own, in app mode: it ends with the reply. */
+        val app: AppRequest? = null,
     ) : AsyncListener {
         private val drawn = AtomicBoolean()
 
@@ -186,8 +194,8 @@ internal class LsdInboundFilter(
             written: TeeResponse = tee,
         ) {
             if (!drawn.compareAndSet(false, true)) return
+            val status = if (failure != null && written.status < 400) 500 else written.status
             guarded(Unit) {
-                val status = if (failure != null && written.status < 400) 500 else written.status
                 scenario.ingest(
                     Interaction
                         .builder(InteractionKind.RESPONSE, names.app, caller, statusLabel(status))
@@ -200,6 +208,8 @@ internal class LsdInboundFilter(
                         .build(),
                 )
             }
+            // The error page's reply carries no exception, but the request that led to it did.
+            app?.end(failure ?: this.failure, status)
         }
 
         override fun onComplete(event: AsyncEvent) = draw(asyncFailure)

@@ -118,7 +118,7 @@ a fixed port, a task that already sets `lsd.mono.studio.url` is left alone, and 
 usual when Studio is not up. A task that sets `lsd.mono.app.mode` or `lsd.mono.app.name` itself, as
 a system property, a JVM argument or an environment variable, keeps its own. Set
 `systemProperty("lsd.mono.app.name", "Orders service")` on the task to name the report
-differently. What is drawn depends on the integration: today, a Ktor app with `install(Lsd)`
+differently. What is drawn depends on the integration: today, a Ktor app with `install(Lsd)` and a Spring Boot app with the starter (MVC or WebFlux)
 (see [App mode](../lsd-mono-jvm/README.md#app-mode-a-running-application)). The report is written
 when the app exits.
 

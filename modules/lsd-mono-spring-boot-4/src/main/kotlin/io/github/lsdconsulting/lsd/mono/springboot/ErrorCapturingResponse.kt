@@ -81,19 +81,18 @@ internal class ErrorCapturingResponse(
         ): HttpHandler =
             HttpHandler { request, response ->
                 val scenario = guarded(null) { SpringScenarios.resolve(request.headers.getFirst(LsdHeaders.SCENARIO)) }
-                if (scenario == null) {
-                    handler.handle(request, response)
-                } else {
-                    val capture = ErrorCapturingResponse(response)
-                    val handled =
-                        if (InboundParts.isMultipart(request) && readParts(scenario)) {
-                            InboundParts.read(request) { handler.handle(it, capture) }
-                        } else {
-                            handler.handle(request, capture)
-                        }
-                    // Whatever the app's error handling did or did not write, the reply is drawn by the end.
-                    handled.doFinally { capture.fire() }
-                }
+                // Always wrapped, even with no scenario yet: an app mode request begins its scenario later, in
+                // the web filter, and still needs to know what the app's error handling wrote. Until the filter
+                // arms it, the wrapper only passes everything through.
+                val capture = ErrorCapturingResponse(response)
+                val handled =
+                    if (scenario != null && InboundParts.isMultipart(request) && readParts(scenario)) {
+                        InboundParts.read(request) { handler.handle(it, capture) }
+                    } else {
+                        handler.handle(request, capture)
+                    }
+                // Whatever the app's error handling did or did not write, the reply is drawn by the end.
+                handled.doFinally { capture.fire() }
             }
     }
 }
