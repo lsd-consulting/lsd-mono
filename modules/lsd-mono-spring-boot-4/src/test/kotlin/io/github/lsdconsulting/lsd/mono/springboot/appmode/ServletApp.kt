@@ -4,9 +4,13 @@ import com.sun.net.httpserver.HttpServer
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.context.annotation.Import
+import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.client.RestClient
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
@@ -36,6 +40,10 @@ object Inventory {
             port = address.port
         }
 }
+
+/** Shared by both stacks' apps: answered as a 404 by `@ResponseStatus`. */
+@ResponseStatus(HttpStatus.NOT_FOUND)
+class OrderMissing : RuntimeException("no such order")
 
 @RestController
 class ServletShop(
@@ -71,6 +79,20 @@ class ServletShop(
 
     @GetMapping("/gone")
     fun gone(): ResponseEntity<String> = ResponseEntity.status(404).body("no such order")
+
+    /** An exception the app's own error handling answers as a 404. */
+    @GetMapping("/missing")
+    fun missing(): String = throw OrderMissing()
+
+    @GetMapping("/status/{code}")
+    fun status(
+        @PathVariable("code") code: Int,
+    ): ResponseEntity<String> = ResponseEntity.status(code).body("status $code")
+
+    @PostMapping("/echo")
+    fun echo(
+        @RequestBody body: String,
+    ): String = body
 
     @GetMapping("/stock", produces = ["application/json"])
     fun stock(): String = stock("sku-1")

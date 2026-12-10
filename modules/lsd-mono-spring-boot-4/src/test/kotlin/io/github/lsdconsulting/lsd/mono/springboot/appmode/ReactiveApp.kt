@@ -8,6 +8,8 @@ import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.server.ResponseStatusException
@@ -60,6 +62,19 @@ class ReactiveShop(
 
     @GetMapping("/gone")
     fun gone(): Mono<String> = Mono.error(ResponseStatusException(HttpStatus.NOT_FOUND, "no such order"))
+
+    @GetMapping("/missing")
+    fun missing(): Mono<String> = Mono.error(OrderMissing())
+
+    @GetMapping("/status/{code}")
+    fun status(
+        @PathVariable("code") code: Int,
+    ): Mono<ResponseEntity<String>> = Mono.just(ResponseEntity.status(code).body("status $code"))
+
+    @PostMapping("/echo")
+    fun echo(
+        @RequestBody body: String,
+    ): Mono<String> = Mono.just(body)
 
     @GetMapping("/stock", produces = ["application/json"])
     fun stock(): Mono<String> = stock("sku-1")

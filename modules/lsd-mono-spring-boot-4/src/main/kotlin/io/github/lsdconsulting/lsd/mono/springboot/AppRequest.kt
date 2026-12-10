@@ -38,7 +38,10 @@ internal class AppRequest private constructor(
                 when {
                     cancelled || (failure != null && wentAway(failure)) ->
                         scenario.complete(title, "The caller went away before the app replied.", Status.WARN)
-                    failure != null -> scenario.complete(title, null, Status.ERROR, ScenarioError.of(failure.javaClass.simpleName, failure))
+                    failure != null ->
+                        unwrapped(failure).let { cause ->
+                            scenario.complete(title, null, Status.ERROR, ScenarioError.of(cause.javaClass.simpleName, cause))
+                        }
                     status != null && status >= SERVER_ERROR ->
                         scenario.complete(title, null, Status.ERROR, ScenarioError.of("Server error", "The app replied ${statusLabel(status)}", null))
                     else -> scenario.complete(title)
@@ -56,6 +59,8 @@ internal class AppRequest private constructor(
         private const val SERVER_ERROR = 500
         private const val MAX_CAUSES = 8
         private val GONE = listOf("Broken pipe", "Connection reset", "Connection closed")
+
+        private val WRAPPERS = setOf("jakarta.servlet.ServletException", "org.springframework.web.util.NestedServletException")
 
         /** By name, so this needs none of the servers (or Spring MVC) on its classpath. */
         private val GONE_CLASSES =
@@ -78,6 +83,13 @@ internal class AppRequest private constructor(
                     AppRequest(scenario, title)
                 }
             }
+
+        /** The exception the servlet container wrapped (`ServletException: Request processing failed`), for the error to name. */
+        private fun unwrapped(failure: Throwable): Throwable {
+            var cause = failure
+            while (cause.javaClass.name in WRAPPERS) cause = cause.cause ?: return cause
+            return cause
+        }
 
         /** The caller is gone: the exchange was dropped, or a write to it failed because the connection is. */
         fun wentAway(e: Throwable): Boolean =

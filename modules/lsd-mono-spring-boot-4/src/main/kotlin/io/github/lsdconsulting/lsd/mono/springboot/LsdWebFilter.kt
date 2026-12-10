@@ -199,39 +199,50 @@ internal class LsdWebFilter(
         if (!done.compareAndSet(false, true)) return
         // The request is left once its reply is drawn, so the test listener can wait for it (see SpringScenarios.settle).
         var leaveNow = true
-        guarded(Unit) {
-            // A failed handler's reply is what the app's error handling writes after this
-            // filter has seen the error: drawn, status and body, as it is written.
-            if (failure != null && !cancelled) {
-                val capture = ErrorCapturingResponse.of(exchange.response)
-                if (capture != null && !capture.isCommitted) {
-                    capture.arm { status, data, headers ->
-                        reply(scenario, names, caller, id, t0, status, data, headers)
-                        SpringScenarios.leave(scenario, id)
-                        // What the app's error handling made of it: a 4xx is a reply, a 5xx an error.
-                        app?.end(failure.takeUnless { it is ErrorResponse }, status)
+        // What the app scenario ends with: whatever happens drawing the reply, it ends (see AppRequest.end).
+        var replied: Int? = null
+        try {
+            guarded(Unit) {
+                // A failed handler's reply is what the app's error handling writes after this
+                // filter has seen the error: drawn, status and body, as it is written.
+                if (failure != null && !cancelled) {
+                    val capture = ErrorCapturingResponse.of(exchange.response)
+                    if (capture != null && !capture.isCommitted) {
+                        capture.arm { status, data, headers ->
+                            try {
+                                reply(scenario, names, caller, id, t0, status, data, headers)
+                                SpringScenarios.leave(scenario, id)
+                            } finally {
+                                // What the app's error handling made of it: a 4xx is a reply, a 5xx an error.
+                                app?.end(failure.takeIf { status >= SERVER_ERROR && it !is ErrorResponse }, status)
+                            }
+                        }
+                        leaveNow = false
+                        return@guarded
                     }
-                    leaveNow = false
-                    return@guarded
                 }
+                val set = response.statusCode?.value() ?: 200
+                val status =
+                    when {
+                        failure is ErrorResponse -> failure.statusCode.value()
+                        failure != null && set < 400 -> 500
+                        else -> set
+                    }
+                replied = status
+                val data =
+                    when {
+                        cancelled -> response.streamed()
+                        failure != null -> failure.toString()
+                        else -> response.body()
+                    }
+                reply(scenario, names, caller, id, t0, if (cancelled) null else status, data, flatten(response.headers))
             }
-            val set = response.statusCode?.value() ?: 200
-            val status =
-                when {
-                    failure is ErrorResponse -> failure.statusCode.value()
-                    failure != null && set < 400 -> 500
-                    else -> set
-                }
-            val data =
-                when {
-                    cancelled -> response.streamed()
-                    failure != null -> failure.toString()
-                    else -> response.body()
-                }
-            reply(scenario, names, caller, id, t0, if (cancelled) null else status, data, flatten(response.headers))
-            app?.end(failure.takeUnless { it is ErrorResponse }, status, cancelled || response.bodyCut)
+        } finally {
+            if (leaveNow) {
+                SpringScenarios.leave(scenario, id)
+                app?.end(failure.takeIf { (replied ?: SERVER_ERROR) >= SERVER_ERROR && it !is ErrorResponse }, replied, cancelled || response.bodyCut)
+            }
         }
-        if (leaveNow) SpringScenarios.leave(scenario, id)
     }
 
     /**
@@ -249,6 +260,8 @@ internal class LsdWebFilter(
     private companion object {
         /** The status and label of a reply the client never waited for. */
         const val CANCELLED = "cancelled"
+
+        private const val SERVER_ERROR = 500
     }
 }
 

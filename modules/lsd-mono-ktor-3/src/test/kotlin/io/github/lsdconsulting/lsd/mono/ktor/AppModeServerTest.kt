@@ -253,6 +253,27 @@ class AppModeServerTest {
     }
 
     @Test
+    fun `a capture made while no request is in flight is not drawn into the next request`() {
+        appOn()
+        testApplication {
+            shop {
+                get("/orders") { call.respondText("[]") }
+                get("/next") { call.respondText("[]") }
+            }
+            client.get("/orders").bodyAsText()
+            // An idle app: a scheduled job, on a plain thread, between requests.
+            val thread = Thread { lsd.call("Job", "Database", "an idle background query") }
+            thread.start()
+            thread.join()
+            client.get("/next").bodyAsText()
+        }
+
+        val report = finish()
+        assertEquals(listOf("GET /orders", "GET /next"), report.titles, report.text)
+        assertEquals(listOf("GET /next", "200 OK"), report.scenario("GET /next").labels, report.text)
+    }
+
+    @Test
     fun `a call the handler makes after it has responded stays in the request's scenario`() {
         appOn()
         testApplication {

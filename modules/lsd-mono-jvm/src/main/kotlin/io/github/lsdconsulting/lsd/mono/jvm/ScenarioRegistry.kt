@@ -32,7 +32,9 @@ internal class ScenarioRegistry(
         val scenario = LsdScenario(context, key, reportKey, sequence.incrementAndGet())
         synchronized(lock) {
             check(!active.containsKey(key)) { "A scenario with key '$key' is already running" }
-            if (active.isEmpty() && !defaultScenario.isEmpty()) scenario.addAll(defaultScenario.drain())
+            // Not into an app mode request: what was captured while the app was idle (a scheduled job)
+            // belongs to no request, and the default scenario's captures are left out of the app report.
+            if (reportKey != AppMode.REPORT_KEY && active.isEmpty() && !defaultScenario.isEmpty()) scenario.addAll(defaultScenario.drain())
             active[key] = scenario
         }
         if (bindCurrentThread) bound.set(scenario)

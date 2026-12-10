@@ -98,7 +98,13 @@ internal object SpringScenarios {
         current()?.let { return it.scenario }
         lsd.currentScenario()?.takeIf { it in running }?.let { return it }
         // Not an app request's: with one in flight, the next request or a background call would join it.
-        return running.filter { it !in apps }.singleOrNull()
+        var only: LsdScenario? = null
+        for (candidate in running) {
+            if (candidate in apps) continue
+            if (only != null) return null
+            only = candidate
+        }
+        return only
     }
 
     fun enter(scenario: LsdScenario, spanId: String) {

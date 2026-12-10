@@ -78,6 +78,8 @@ internal class LsdInboundFilter(
                 SpringScenarios.within(SpringScenarios.Current(scenario, drawn)) { chain.doFilter(request, response) }
             } finally {
                 SpringScenarios.leave(scenario, drawn)
+                // The client drew this one, so there is no reply to draw: the request is over with the chain.
+                app?.end(null, null)
             }
             return
         }
