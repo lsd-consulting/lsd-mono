@@ -548,7 +548,12 @@ public class LsdContext internal constructor() :
                     if (reportKey == AppMode.REPORT_KEY && !reports.has(reportKey)) return null
                     val droppedCount = reports.takeDropped(reportKey)
                     val kept = reports.take(reportKey)
-                    if (droppedCount > 0 && reportKey == AppMode.REPORT_KEY) listOf(app.droppedNote(droppedCount, appMaxScenarios)) + kept else kept
+                    if (droppedCount.total > 0 &&
+                        reportKey == AppMode.REPORT_KEY
+                    )
+                        listOf(app.droppedNote(droppedCount.total, appMaxScenarios, droppedCount.background)) + kept
+                    else
+                        kept
                 }
             val report = jsonMapper.toReportJson(title, taken, source)
             val written = reportWriter().writeReport(report = report, outputDir = outputDirectory.toPath(), reportKey = reportKey, fileTitle = fileTitle)
@@ -710,7 +715,7 @@ public class LsdContext internal constructor() :
                             timing = timing,
                         )
                     val order = if (scenario === defaultScenario) scenarios.nextOrder() else scenario.sequence
-                    reports.add(scenario.reportKey, order, stored)
+                    reports.add(scenario.reportKey, order, stored, background = idle.owns(scenario))
                     if (scenario !== defaultScenario) {
                         scenarios.finishCompleting(scenario)
                         notifyLock()

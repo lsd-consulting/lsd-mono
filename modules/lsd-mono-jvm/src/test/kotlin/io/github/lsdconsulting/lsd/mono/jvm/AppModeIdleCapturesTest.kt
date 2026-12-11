@@ -271,6 +271,73 @@ class AppModeIdleCapturesTest {
     }
 
     @Test
+    fun `when the report is over its limit, background scenarios are dropped before request scenarios`() {
+        TestStudio().use { studio ->
+            appOn(studio)
+            val lsd = LsdContext()
+            lsd.appMaxScenarios = 3
+            checkNotNull(lsd.beginAppScenario("GET /first")).complete("GET /first")
+            repeat(IdleCaptures.MAX_CAPTURES * 2) { idle(lsd, "job $it") }
+            checkNotNull(lsd.beginAppScenario("GET /second")).complete("GET /second")
+            checkNotNull(lsd.beginAppScenario("GET /third")).complete("GET /third")
+            lsd.finishAppReport()
+
+            // The first request is the oldest scenario, but both background scenarios go before any request does.
+            assertEquals(listOf("2 earlier background scenarios not kept", "GET /first", "GET /second", "GET /third"), titles(scenarios()))
+        }
+    }
+
+    @Test
+    fun `when the report is over its limit and holds only background scenarios, the oldest background scenarios are dropped`() {
+        TestStudio().use { studio ->
+            appOn(studio)
+            val lsd = LsdContext()
+            lsd.appMaxScenarios = 2
+            // Four background scenarios: three full ones and the one still filling at exit.
+            repeat(IdleCaptures.MAX_CAPTURES * 3 + 5) { idle(lsd, "job $it") }
+            lsd.finishAppReport()
+
+            val scenarios = scenarios()
+            assertEquals(listOf("2 earlier background scenarios not kept", "Background work", "Background work"), titles(scenarios))
+            assertEquals("job ${IdleCaptures.MAX_CAPTURES * 2}", labelsOf(scenarios[1]).first())
+            assertEquals("job ${IdleCaptures.MAX_CAPTURES * 3 + 4}", labelsOf(scenarios[2]).last())
+        }
+    }
+
+    @Test
+    fun `a background scenario that arrives when the report is full of request scenarios is the one dropped`() {
+        TestStudio().use { studio ->
+            appOn(studio)
+            val lsd = LsdContext()
+            lsd.appMaxScenarios = 2
+            checkNotNull(lsd.beginAppScenario("GET /first")).complete("GET /first")
+            checkNotNull(lsd.beginAppScenario("GET /second")).complete("GET /second")
+            idle(lsd, "late job")
+            lsd.finishAppReport()
+
+            assertEquals(listOf("1 earlier background scenario not kept", "GET /first", "GET /second"), titles(scenarios()))
+        }
+    }
+
+    @Test
+    fun `the not-kept note counts request and background scenarios apart`() {
+        TestStudio().use { studio ->
+            appOn(studio)
+            val lsd = LsdContext()
+            lsd.appMaxScenarios = 2
+            checkNotNull(lsd.beginAppScenario("GET /first")).complete("GET /first")
+            // Two background scenarios completed as they fill, and one still filling at exit.
+            repeat(IdleCaptures.MAX_CAPTURES * 2 + 5) { idle(lsd, "job $it") }
+            checkNotNull(lsd.beginAppScenario("GET /second")).complete("GET /second")
+            checkNotNull(lsd.beginAppScenario("GET /third")).complete("GET /third")
+            lsd.finishAppReport()
+
+            // Dropped: three background scenarios (two rolled, one still filling at exit), then the oldest request.
+            assertEquals(listOf("1 earlier scenario and 3 background scenarios not kept", "GET /second", "GET /third"), titles(scenarios()))
+        }
+    }
+
+    @Test
     fun `after the report is written, an idle capture begins no scenario`() {
         TestStudio().use { studio ->
             appOn(studio)

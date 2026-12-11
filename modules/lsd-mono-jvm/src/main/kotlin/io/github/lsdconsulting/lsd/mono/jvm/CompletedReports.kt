@@ -10,26 +10,41 @@ import io.github.lsdconsulting.lsd.mono.report.html.ReportFiles
  */
 internal class CompletedReports(
     private val lock: Any,
-    /** How many completed scenarios a report keeps; the oldest to have begun are dropped past it. Unlimited by default. */
+    /**
+     * How many completed scenarios a report keeps. Past it, the oldest to have begun is dropped,
+     * but a scenario added as `background` goes first: while any is kept, the oldest of those is
+     * dropped, so the others (a request's, say) are kept. Unlimited by default.
+     */
     private val limit: (String?) -> Int = { Int.MAX_VALUE },
 ) {
-    private val completed = LinkedHashMap<String?, MutableList<Pair<Long, Scenario>>>()
-    private val dropped = HashMap<String?, Int>()
+    private val completed = LinkedHashMap<String?, MutableList<Kept>>()
+    private val dropped = HashMap<String?, Dropped>()
     private val written = ArrayList<ReportFiles>()
     private val open = HashSet<String>()
 
-    /** Keep [scenario] for the report [reportKey]; [order] is when it began, which the report follows. */
+    /** How many scenarios were dropped from a report, and how many of them were background scenarios. */
+    class Dropped(val total: Int = 0, val background: Int = 0)
+
+    private class Kept(val order: Long, val scenario: Scenario, val background: Boolean)
+
+    /**
+     * Keep [scenario] for the report [reportKey]; [order] is when it began, which the report follows.
+     * A [background] scenario is the first to be dropped when the report is over its limit.
+     */
     fun add(
         reportKey: String?,
         order: Long,
         scenario: Scenario,
+        background: Boolean = false,
     ) {
         synchronized(lock) {
             val kept = completed.getOrPut(reportKey) { ArrayList() }
-            kept.add(order to scenario)
+            kept.add(Kept(order, scenario, background))
             if (kept.size > limit(reportKey)) {
-                kept.remove(kept.minBy { it.first })
-                dropped.merge(reportKey, 1, Int::plus)
+                val drop = kept.filter { it.background }.minByOrNull { it.order } ?: kept.minBy { it.order }
+                kept.remove(drop)
+                val was = dropped[reportKey] ?: Dropped()
+                dropped[reportKey] = Dropped(was.total + 1, was.background + if (drop.background) 1 else 0)
             }
         }
     }
@@ -38,7 +53,7 @@ internal class CompletedReports(
     fun has(reportKey: String?): Boolean = synchronized(lock) { completed[reportKey].orEmpty().isNotEmpty() || dropped.containsKey(reportKey) }
 
     /** How many scenarios [add] dropped from [reportKey] since its last [take]; forgets the count. */
-    fun takeDropped(reportKey: String?): Int = synchronized(lock) { dropped.remove(reportKey) ?: 0 }
+    fun takeDropped(reportKey: String?): Dropped = synchronized(lock) { dropped.remove(reportKey) ?: Dropped() }
 
     /** Remove and return the scenarios completed for [reportKey], in the order they began. */
     fun take(reportKey: String?): List<Scenario> =
@@ -46,8 +61,8 @@ internal class CompletedReports(
             completed
                 .remove(reportKey)
                 .orEmpty()
-                .sortedBy { it.first }
-                .map { it.second }
+                .sortedBy { it.order }
+                .map { it.scenario }
         }
 
     fun written(report: ReportFiles) {
