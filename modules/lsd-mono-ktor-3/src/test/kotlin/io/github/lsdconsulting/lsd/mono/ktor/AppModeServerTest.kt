@@ -248,7 +248,8 @@ class AppModeServerTest {
         }
 
         val report = finish()
-        assertEquals(listOf("GET /held/1"), report.titles, report.text)
+        assertEquals(listOf("GET /held/1", "Background work"), report.titles, report.text)
+        assertTrue("a background query" in report.scenario("Background work").labels, report.text)
         assertEquals(listOf("GET /held/1", "200 OK"), report.scenario("GET /held/1").labels, report.text)
     }
 
@@ -269,7 +270,8 @@ class AppModeServerTest {
         }
 
         val report = finish()
-        assertEquals(listOf("GET /orders", "GET /next"), report.titles, report.text)
+        assertEquals(listOf("GET /orders", "Background work", "GET /next"), report.titles, report.text)
+        assertEquals(listOf("an idle background query"), report.scenario("Background work").labels, report.text)
         assertEquals(listOf("GET /next", "200 OK"), report.scenario("GET /next").labels, report.text)
     }
 

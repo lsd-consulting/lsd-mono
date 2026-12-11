@@ -198,7 +198,8 @@ abstract class AppModeContract {
         reply.get(25, TimeUnit.SECONDS)
 
         val report = run.finish()
-        assertEquals(listOf("GET /held"), report.titles, report.text)
+        assertEquals(listOf("GET /held", "Background work"), report.titles, report.text)
+        assertTrue("a background query" in report.scenario("Background work").labels, report.text)
         assertEquals(listOf("GET /held", "200 OK"), report.scenario("GET /held").labels, report.text)
     }
 
@@ -316,7 +317,8 @@ abstract class AppModeContract {
         assertEquals(404, fetch(port, "/gone").statusCode())
 
         val report = run.finish()
-        assertEquals(listOf("GET /orders", "GET /gone"), report.titles, report.text)
+        assertEquals(listOf("GET /orders", "Background work", "GET /gone"), report.titles, report.text)
+        assertEquals(listOf("an idle background query"), report.scenario("Background work").labels, report.text)
         assertEquals(listOf("GET /gone", "404 Not Found"), report.scenario("GET /gone").labels, report.text)
     }
 

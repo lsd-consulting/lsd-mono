@@ -334,8 +334,9 @@ class AppModeTest {
             lsd.finishAppReport()
 
             val scenarios = scenarios()
-            assertEquals(listOf("GET /held"), scenarios.map { it.string("title") })
-            assertEquals(emptyList<String?>(), labelsOf(scenarios.single()))
+            assertEquals(listOf("GET /held", "Background work"), scenarios.map { it.string("title") })
+            assertEquals(emptyList<String?>(), labelsOf(scenarios.first()))
+            assertEquals(listOf<String?>("a background query"), labelsOf(scenarios.last()))
         }
     }
 
@@ -354,7 +355,8 @@ class AppModeTest {
             lsd.finishAppReport()
 
             val scenarios = scenarios()
-            assertEquals(listOf("GET /first", "GET /next"), scenarios.map { it.string("title") })
+            assertEquals(listOf("GET /first", "Background work", "GET /next"), scenarios.map { it.string("title") })
+            assertEquals(listOf<String?>("an idle background query"), labelsOf(scenarios[1]))
             assertEquals(emptyList<String?>(), labelsOf(scenarios.last()))
         }
     }

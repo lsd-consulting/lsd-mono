@@ -150,7 +150,7 @@ With app mode on (`lsd.mono.app.mode=true` and `lsd.mono.studio.url` set, see [A
 
 - A request that already belongs to a scenario (a test's, or one named by an `lsd-scenario` header) is drawn into that one, as ever. With app mode off, nothing changes.
 - The title uses the path as it arrived, not the route pattern: the title is given when the scenario begins, before Spring has matched a handler. `/orders/1` and `/orders/2` are two scenarios; the report keeps the last 500.
-- A call made outside any request (a scheduled job, startup work, a plain thread) is never drawn into a request that happens to be in flight, however few there are.
+- A call made outside any request (a scheduled job, startup work, a plain thread) is never drawn into a request that happens to be in flight, however few there are. Through the direct API, it is drawn in a background scenario titled `Background work` (see [App mode](../lsd-mono-jvm/README.md#app-mode-a-running-application)).
 - A client can have its reply a moment before the filter has drawn it and completed the scenario, because the server writes the reply before the filter unwinds.
 
 ## Names on the diagram

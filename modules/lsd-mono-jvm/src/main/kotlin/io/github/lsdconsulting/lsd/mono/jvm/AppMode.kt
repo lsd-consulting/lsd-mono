@@ -135,14 +135,28 @@ internal class AppMode(
     fun droppedNote(
         dropped: Int,
         kept: Int,
-    ): Scenario =
-        Scenario(
-            title = "$dropped earlier scenario${if (dropped == 1) "" else "s"} not kept",
+        background: Int = 0,
+    ): Scenario {
+        val others = dropped - background
+        val title =
+            when {
+                background == 0 -> "${scenarios(others, "earlier scenario")} not kept"
+                others == 0 -> "${scenarios(background, "earlier background scenario")} not kept"
+                else -> "${scenarios(others, "earlier scenario")} and ${scenarios(background, "background scenario")} not kept"
+            }
+        return Scenario(
+            title = title,
             description =
                 "The run handled more scenarios than a report keeps, so this one has only the last $kept. " +
                     "LSD Studio showed every scenario as it happened.",
             status = Status.WARN,
         )
+    }
+
+    private fun scenarios(
+        count: Int,
+        noun: String,
+    ) = "$count $noun${if (count == 1) "" else "s"}"
 
     companion object {
         /** The report key of an app run's one report. */

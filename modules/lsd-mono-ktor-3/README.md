@@ -125,7 +125,7 @@ With app mode on (`lsd.mono.app.mode=true` and `lsd.mono.studio.url` set, see [A
 - A request that already belongs to a scenario (from a client plugin in this JVM, or an `lsd-scenario` header that names a running one) is drawn into that one, as ever.
 - With app mode off, nothing changes: a request with no scenario passes through untouched.
 - The title uses the path as it arrived, not the route template, because the plugin sees the request before routing. `/orders/1` and `/orders/2` are two scenarios; the report keeps the last 500.
-- Work that belongs to no request is not drawn into a request's scenario. A plain-thread `lsd.call(...)` made outside any request in app mode stays in the default scenario until the app exits, and is then left out of the app report (with the stray-captures warning), not written to it.
+- Work that belongs to no request is not drawn into a request's scenario. A plain-thread `lsd.call(...)` made outside any request in app mode is drawn in a background scenario of its own, titled `Background work` (see [App mode](../lsd-mono-jvm/README.md#app-mode-a-running-application)).
 - A scenario is completed only when the reply has been drawn, so a WebSocket whose handler never starts, or a reply the engine never writes, stays running until the app exits; the exit report then completes it as a warning.
 
 ## Not covered (yet)
