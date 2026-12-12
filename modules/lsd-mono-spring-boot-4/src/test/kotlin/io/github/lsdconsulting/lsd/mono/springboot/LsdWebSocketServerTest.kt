@@ -71,7 +71,6 @@ class LsdWebSocketServerTest {
 
     private fun report(scenario: LsdScenario): ScenarioJson {
         SpringScenarios.finished(scenario)
-        scenario.complete(KEY)
         return ReportJson.read(LsdContext.instance.completeReport(KEY, KEY).reportJson).scenario(KEY)
     }
 
@@ -147,6 +146,27 @@ class LsdWebSocketServerTest {
         val drawn = report(scenario)
         assertEquals(listOf("text message", "close 1000"), drawn.labels, drawn.json)
         assertEquals(listOf("… 2 more WebSocket messages not drawn"), drawn.eventsOf("note").map { it["text"] }, drawn.json)
+    }
+
+    @Test
+    fun `a socket still open after its scenario has finished draws nothing more, not even the close`() {
+        val scenario = start()
+        val handler = LsdWebSocketHandler(TextWebSocketHandler(), names, shown = 20)
+        val session = session(scenario)
+        handler.afterConnectionEstablished(session)
+        handler.handleMessage(session, TextMessage("before"))
+        val drawnSession = DrawnSession.of(session)!!
+
+        SpringScenarios.finished(scenario)
+        handler.handleMessage(session, TextMessage("after"))
+        runCatching { drawnSession.sendMessage(TextMessage("after, out")) } // the test session has no native socket; the arrow is drawn before the send
+        handler.handleTransportError(session, IllegalStateException("after"))
+        handler.afterConnectionClosed(session, CloseStatus.NORMAL)
+
+        assertEquals(
+            listOf("text message"),
+            ReportJson.read(LsdContext.instance.completeReport(KEY, KEY).reportJson).scenario(KEY).labels,
+        )
     }
 
     @Test

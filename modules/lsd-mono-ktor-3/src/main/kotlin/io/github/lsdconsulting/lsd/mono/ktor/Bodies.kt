@@ -90,7 +90,7 @@ internal object Bodies {
             is OutgoingContent.ContentWrapper -> return replace(content.delegate(), encoding, once)?.let { content.copy(it) }
             is OutgoingContent.ReadChannelContent, is OutgoingContent.WriteChannelContent -> {
                 val summary = BodyCapture.summary(contentType, encoding, content.contentLength)
-                if (summary == null) return TeeContent(content, BodyCapture.Keeper(contentType, once))
+                if (summary == null) return TeeContent(content, BodyCapture.Keeper(contentType, Calls.guard, once))
                 once(summary.value)
                 return null
             }

@@ -8,8 +8,6 @@ import io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi
 import io.github.lsdconsulting.lsd.mono.jvm.JsonText
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import java.time.Instant
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * What one WebSocket draws, either end of it: each message as an arrow (the first [shown]; the
@@ -26,16 +24,19 @@ public class WsDrawer(
     private val guard: CaptureGuard,
     private val isLive: () -> Boolean = { true },
 ) {
-    private val drawn = AtomicInteger()
-    private val skipped = AtomicInteger()
-    private val closed = AtomicBoolean()
+    /** Guards [drawn], [skipped], [closed] and the drawing itself, so nothing is drawn after the close. */
+    private val lock = Any()
+    private var drawn = 0
+    private var skipped = 0
+    private var closed = false
 
-    public val isClosed: Boolean get() = closed.get()
+    public val isClosed: Boolean get() = synchronized(lock) { closed }
 
     /**
      * Draws a message and returns its span id, or null when it is left out (over the cap, closed,
      * or no longer live). [describe] gives its label and what the popup shows, and is called only
-     * for a message that is drawn.
+     * for a message that is drawn. The check and the drawing are one step under [lock], so a
+     * message is never drawn after the close arrow.
      */
     public fun message(
         from: String,
@@ -44,24 +45,28 @@ public class WsDrawer(
         describe: () -> Pair<String, Any?>,
     ): String? =
         guard.guarded(null) {
-            if (closed.get() || !isLive()) return@guarded null
-            if (drawn.incrementAndGet() > shown) {
-                skipped.incrementAndGet()
-                return@guarded null
+            synchronized(lock) {
+                if (closed || !isLive()) return@guarded null
+                if (drawn >= shown) {
+                    // Stops at the cap, so a very long-lived socket never wraps the count.
+                    if (skipped < Int.MAX_VALUE) skipped++
+                    return@guarded null
+                }
+                drawn++
+                val id = CallIds.newId()
+                val (label, data) = describe()
+                scenario.ingest(
+                    Interaction
+                        .builder(InteractionKind.MESSAGE, from, to, label)
+                        .status(status)
+                        .interactionId(id)
+                        .source(CallIds.SOURCE)
+                        .startedAt(Instant.now())
+                        .data(data)
+                        .build(),
+                )
+                id
             }
-            val id = CallIds.newId()
-            val (label, data) = describe()
-            scenario.ingest(
-                Interaction
-                    .builder(InteractionKind.MESSAGE, from, to, label)
-                    .status(status)
-                    .interactionId(id)
-                    .source(CallIds.SOURCE)
-                    .startedAt(Instant.now())
-                    .data(data)
-                    .build(),
-            )
-            id
         }
 
     /** Draws a message already described (a STOMP frame), under the same cap. */
@@ -80,18 +85,20 @@ public class WsDrawer(
         label: String,
     ): Boolean =
         guard.guarded(false) {
-            if (!closed.compareAndSet(false, true)) return@guarded false
-            if (!isLive()) return@guarded true
-            val more = skipped.get()
-            if (more > 0) scenario.note("… $more more WebSocket message${if (more == 1) "" else "s"} not drawn", on = noteOn)
-            scenario.ingest(
-                Interaction
-                    .builder(InteractionKind.MESSAGE, from, to, label)
-                    .source(CallIds.SOURCE)
-                    .startedAt(Instant.now())
-                    .build(),
-            )
-            true
+            synchronized(lock) {
+                if (closed) return@guarded false
+                closed = true
+                if (!isLive()) return@guarded true
+                if (skipped > 0) scenario.note("… $skipped more WebSocket message${if (skipped == 1) "" else "s"} not drawn", on = noteOn)
+                scenario.ingest(
+                    Interaction
+                        .builder(InteractionKind.MESSAGE, from, to, label)
+                        .source(CallIds.SOURCE)
+                        .startedAt(Instant.now())
+                        .build(),
+                )
+                true
+            }
         }
 
     /** Draws [e] as an error arrow, unless the socket has closed. */
@@ -101,16 +108,18 @@ public class WsDrawer(
         e: Throwable,
     ): Unit =
         guard.guarded(Unit) {
-            if (closed.get() || !isLive()) return@guarded
-            scenario.ingest(
-                Interaction
-                    .builder(InteractionKind.MESSAGE, from, to, e.javaClass.simpleName)
-                    .status("error")
-                    .source(CallIds.SOURCE)
-                    .startedAt(Instant.now())
-                    .data(e.toString())
-                    .build(),
-            )
+            synchronized(lock) {
+                if (closed || !isLive()) return@guarded
+                scenario.ingest(
+                    Interaction
+                        .builder(InteractionKind.MESSAGE, from, to, e.javaClass.simpleName)
+                        .status("error")
+                        .source(CallIds.SOURCE)
+                        .startedAt(Instant.now())
+                        .data(e.toString())
+                        .build(),
+                )
+            }
         }
 
     @InternalLsdApi

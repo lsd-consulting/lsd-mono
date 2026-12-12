@@ -1,7 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.springboot
 
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
-import io.github.lsdconsulting.lsd.mono.jvm.adapter.PayloadNameCache
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.WsDrawer
 import org.springframework.core.env.Environment
 import org.springframework.web.socket.BinaryMessage
@@ -59,11 +58,5 @@ internal object SpringWs {
     fun popup(bytes: ByteArray): Any? = WsDrawer.text(bytes) { Bodies.read(it, "application/json") }
 }
 
-/** The labels STOMP frames carry: the simple name of the class a payload was written from or read into. */
-internal object MessageNames {
-    /** The header [NamingMessageConverter] puts on each message it writes, naming the payload's class. */
-    const val HEADER: String = "lsdPayloadType"
-
-    /** `PriceChanged`; none for an anonymous class, an array, or a String, List or Map. */
-    fun nameOf(type: Class<*>): String? = PayloadNameCache.nameOf(type)
-}
+/** The header [NamingMessageConverter] puts on each STOMP message it writes, naming the payload's class. */
+internal const val PAYLOAD_TYPE_HEADER: String = "lsdPayloadType"

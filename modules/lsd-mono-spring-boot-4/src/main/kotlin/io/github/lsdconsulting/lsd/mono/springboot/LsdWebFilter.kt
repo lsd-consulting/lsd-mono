@@ -5,6 +5,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.reactivestreams.Publisher
@@ -299,7 +300,7 @@ private class TappedResponse(
     private val tap = BodyTap()
     private val sse = SseTap()
 
-    private val streaming: Boolean get() = Streams.isEventStream(headers.contentType?.toString())
+    private val streaming: Boolean get() = BodyCapture.isEventStream(headers.contentType?.toString())
 
     /** The body as it should be drawn. */
     fun body(): Any? = if (streaming) sse.summary() else tap.read(headers.contentType?.toString())

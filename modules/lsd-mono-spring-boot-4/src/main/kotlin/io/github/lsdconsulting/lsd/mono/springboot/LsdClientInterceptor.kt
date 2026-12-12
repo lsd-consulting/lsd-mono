@@ -3,6 +3,7 @@ package io.github.lsdconsulting.lsd.mono.springboot
 import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.springframework.http.HttpHeaders
@@ -66,7 +67,7 @@ internal class LsdClientInterceptor(
                 throw e
             }
         // An event stream is drawn as the app reads it, so the call still streams (see TappedEvents).
-        val events = guarded(false) { Streams.isEventStream(response.headers.contentType?.toString()) }
+        val events = guarded(false) { BodyCapture.isEventStream(response.headers.contentType?.toString()) }
         if (events) {
             return guarded<ClientHttpResponse>(response) {
                 val code = response.statusCode.value()

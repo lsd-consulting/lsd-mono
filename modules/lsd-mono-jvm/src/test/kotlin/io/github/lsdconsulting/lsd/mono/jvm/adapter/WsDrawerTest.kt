@@ -168,4 +168,45 @@ class WsDrawerTest {
         assertEquals("read", WsDrawer.text(ByteArray(limit)) { "read" }, "exactly the limit is read")
         assertEquals("custom", WsDrawer.text("x".toByteArray()) { "custom" })
     }
+
+    @Test
+    fun `no message or error is drawn after the close, even from other threads`() {
+        repeat(300) { round ->
+            val scenario = LsdContext().beginScenario(bindCurrentThread = false)
+            val ws = WsDrawer(scenario, "App", 10_000, guard)
+            val start = CountDownLatch(1)
+            val senders =
+                (1..3).map { t ->
+                    Thread {
+                        start.await()
+                        repeat(20) { n ->
+                            ws.arrow("Client", "App", "s$t-m$n", null)
+                            if (n % 5 == 0) ws.error("App", "Client", IllegalStateException("e"))
+                        }
+                    }
+                }
+            val closer = Thread {
+                start.await()
+                ws.close("Client", "App", "close 1000 bye")
+            }
+            (senders + closer).forEach { it.start() }
+            start.countDown()
+            (senders + closer).forEach { it.join() }
+            val labels = labels(scenario.close().second)
+            val close = labels.indexOf("close 1000 bye")
+            assertTrue(close >= 0, "round $round: the close is drawn: $labels")
+            assertEquals(labels.size - 1, close, "round $round: nothing after the close: $labels")
+        }
+    }
+
+    @Test
+    fun `the skipped count stops at the largest int`() {
+        val ws = drawer(shown = 0)
+        val skipped = WsDrawer::class.java.getDeclaredField("skipped").apply { isAccessible = true }
+        skipped.setInt(ws, Int.MAX_VALUE - 1)
+        repeat(3) { ws.arrow("Client", "App", "over", null) }
+        assertEquals(Int.MAX_VALUE, skipped.getInt(ws), "never wraps")
+        ws.close("Client", "App", "close")
+        assertEquals(listOf("note: … 2147483647 more WebSocket messages not drawn", "close"), labels(events()))
+    }
 }

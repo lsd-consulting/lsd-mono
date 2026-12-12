@@ -11,8 +11,6 @@ internal object Streams {
     /** The longest field (an event's `data`, say) kept as it was; longer is cut short. */
     const val FIELD_LIMIT: Int = 4 * 1024
 
-    fun isEventStream(contentType: String?): Boolean = contentType?.contains("text/event-stream", ignoreCase = true) == true
-
     fun isMultipart(contentType: String?): Boolean = contentType?.trimStart()?.startsWith("multipart/", ignoreCase = true) == true
 
     /** One part: `{name, filename, contentType, size}`, leaving out what it does not have. */

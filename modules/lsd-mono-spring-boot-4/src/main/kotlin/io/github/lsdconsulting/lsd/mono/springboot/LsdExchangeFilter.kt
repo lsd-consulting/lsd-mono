@@ -6,6 +6,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.reactivestreams.Publisher
@@ -138,7 +139,7 @@ internal class LsdExchangeFilter(
             val headers = response.headers().asHttpHeaders()
             val type = headers.contentType?.toString()
             // An event stream is summarised as it is read: how many events, and the first few.
-            val sse = if (Streams.isEventStream(type)) SseTap() else null
+            val sse = if (BodyCapture.isEventStream(type)) SseTap() else null
             val tap = BodyTap()
             val drawn = {
                 reply(code.toString(), statusLabel(code), sse?.summary() ?: tap.read(type), flatten(headers))

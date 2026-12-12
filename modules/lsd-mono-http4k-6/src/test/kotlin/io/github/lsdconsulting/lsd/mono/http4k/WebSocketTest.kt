@@ -171,6 +171,24 @@ class WebSocketTest {
     }
 
     @Test
+    fun `an error after the close is not drawn`() {
+        val scenario = start()
+        val handler =
+            LsdHttp4k.wsFilter("Feed").then { _: Request ->
+                WsResponse { ws: Websocket ->
+                    ws.onMessage { ws.close(WsStatus.NORMAL) }
+                    ws.onError { }
+                }
+            }
+        val client = handler.testWsClient(Request(GET, "/feed"))
+        client.send(WsMessage("hi"))
+        client.error(IllegalStateException("late"))
+
+        val drawn = report(scenario)
+        assertEquals(listOf("GET /feed", "101 Switching Protocols", "text message", "close 1000 Normal"), drawn.labels, drawn.json)
+    }
+
+    @Test
     fun `a text message over the limit is noted as not shown`() {
         val scenario = start()
         val text = "x".repeat(BodyCapture.LIMIT + 1)

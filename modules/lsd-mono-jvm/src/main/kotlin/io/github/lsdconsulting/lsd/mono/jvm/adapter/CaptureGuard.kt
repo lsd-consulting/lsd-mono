@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [framework] names the adapter in the message (`lsd-mono ktor capture failed`); [loggerName] is
  * the logger it writes to. With [rethrowCancellation] (Ktor), a [CancellationException] is a
  * coroutine being cancelled: that is the app's to see, not ours to swallow.
+ *
+ * [guarded] is inline over internal state, so adapters must come from the same release as core.
  */
 @InternalLsdApi
 public class CaptureGuard(

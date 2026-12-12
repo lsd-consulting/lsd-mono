@@ -57,7 +57,7 @@ internal object Bodies {
             val summary = summary(response, body)
             when {
                 summary != null -> response.also { once(summary.value) }
-                body.length == null -> response.body(StreamBody(Tee(body.stream, BodyCapture.Keeper(response.header("Content-Type"), once)), null))
+                body.length == null -> response.body(StreamBody(Tee(body.stream, BodyCapture.Keeper(response.header("Content-Type"), Calls.guard, once)), null))
                 else -> readKnown(response, body) { response.body(it) }.also { once(it.data) }.message
             }
         } catch (e: VirtualMachineError) {

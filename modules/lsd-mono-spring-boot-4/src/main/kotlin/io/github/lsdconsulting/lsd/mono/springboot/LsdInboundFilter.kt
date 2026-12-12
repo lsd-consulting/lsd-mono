@@ -5,6 +5,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import jakarta.servlet.AsyncEvent
@@ -274,7 +275,7 @@ internal class TeeResponse(
     @Volatile var errorSent: Boolean = false
         private set
 
-    private val streaming: Boolean get() = Streams.isEventStream(contentType)
+    private val streaming: Boolean get() = BodyCapture.isEventStream(contentType)
 
     /** The body as it should be drawn. */
     fun body(): Any? {

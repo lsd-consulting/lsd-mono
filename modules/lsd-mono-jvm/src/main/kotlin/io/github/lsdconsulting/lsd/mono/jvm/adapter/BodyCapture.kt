@@ -90,7 +90,7 @@ public object BodyCapture {
      */
     @InternalLsdApi
     public class Once(
-        internal val guard: CaptureGuard,
+        private val guard: CaptureGuard,
         private val shown: (Any?, Boolean) -> Unit,
     ) : (Any?) -> Unit {
         public constructor(guard: CaptureGuard, shown: (Any?) -> Unit) : this(guard, { data, _ -> shown(data) })
@@ -109,25 +109,27 @@ public object BodyCapture {
 
     /**
      * Keeps the first [LIMIT] bytes of a stream as they pass ([keep]) and shows them through
-     * [shown] when the stream ends or is closed ([finish]). Not thread-safe: one stream, one reader.
+     * [shown] when the stream ends or is closed ([finish]). [keep] and [finish] are safe from different
+     * threads (a reader and a closer), as long as only one thread calls [keep].
      */
     @InternalLsdApi
     public class Keeper(
         private val contentType: String?,
+        private val guard: CaptureGuard,
         private val shown: Once,
     ) {
         private val kept = ByteArrayOutputStream()
+        private var passed = 0L
 
         /** How many bytes have passed. */
-        public var total: Long = 0L
-            private set
+        public val total: Long get() = synchronized(this) { passed }
 
         public fun keep(
             bytes: ByteArray,
             off: Int,
             n: Int,
-        ) {
-            total += n
+        ): Unit = synchronized(this) {
+            passed += n
             val room = LIMIT - kept.size()
             if (room > 0) kept.write(bytes, off, minOf(room, n))
         }
@@ -136,9 +138,9 @@ public object BodyCapture {
          * Shows what was kept, once. A stream closed before its end is marked as such, with what
          * passed if it came to no more than [LIMIT], so a partial body is never taken for the whole one.
          */
-        public fun finish(closedEarly: Boolean) {
+        public fun finish(closedEarly: Boolean): Unit = synchronized(this) {
             shown(
-                shown.guard.guarded(null) {
+                guard.guarded(null) {
                     when {
                         closedEarly -> closedAt()
                         total > LIMIT -> tooLarge(total)

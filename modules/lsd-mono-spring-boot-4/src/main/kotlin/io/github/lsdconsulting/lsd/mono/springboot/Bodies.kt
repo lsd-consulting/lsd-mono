@@ -18,7 +18,7 @@ internal object Bodies {
     ): Any? {
         if (bytes.isEmpty()) return null
         if (contentType != null && Streams.isMultipart(contentType)) Multipart.summary(bytes, contentType)?.let { return it }
-        if (Streams.isEventStream(contentType)) return SseTap().apply { copy(bytes) }.summary()
+        if (BodyCapture.isEventStream(contentType)) return SseTap().apply { copy(bytes) }.summary()
         if (jackson && contentType?.contains("json", ignoreCase = true) == true) {
             runCatching { return Json.parse(bytes) }
         }
@@ -35,7 +35,7 @@ internal object Bodies {
     ): Any? =
         when {
             contentType != null && Streams.isMultipart(contentType) -> Multipart.summary(bytes, contentType, truncated = true)
-            Streams.isEventStream(contentType) -> SseTap().apply { copy(bytes) }.summary(cut = true)
+            BodyCapture.isEventStream(contentType) -> SseTap().apply { copy(bytes) }.summary(cut = true)
             else -> null
         }
 

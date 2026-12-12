@@ -225,7 +225,7 @@ internal class ClientCapture(
         val pipe = ByteChannel()
         response.launch {
             try {
-                BodyCapture.Keeper(contentType, replied).copy(raw, pipe)
+                BodyCapture.Keeper(contentType, Calls.guard, replied).copy(raw, pipe)
                 pipe.flushAndClose()
             } catch (e: Throwable) {
                 pipe.cancel(e)

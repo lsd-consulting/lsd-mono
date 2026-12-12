@@ -25,7 +25,7 @@ class BodyCaptureTest {
 
     private fun keeper(contentType: String? = "text/plain"): Pair<BodyCapture.Keeper, Shown> {
         val shown = Shown()
-        return BodyCapture.Keeper(contentType, BodyCapture.Once(guard) { data, early -> shown.calls += data to early }) to shown
+        return BodyCapture.Keeper(contentType, guard, BodyCapture.Once(guard) { data, early -> shown.calls += data to early }) to shown
     }
 
     @Test
