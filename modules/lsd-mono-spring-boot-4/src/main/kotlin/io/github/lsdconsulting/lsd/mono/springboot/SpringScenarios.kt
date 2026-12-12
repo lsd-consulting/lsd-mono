@@ -3,11 +3,10 @@ package io.github.lsdconsulting.lsd.mono.springboot
 import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CaptureGuard
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Participant
 import org.springframework.core.env.Environment
-import java.lang.System.Logger.Level
 import java.util.IdentityHashMap
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.CopyOnWriteArrayList
@@ -22,9 +21,6 @@ import kotlin.concurrent.withLock
  * our own client sent it; otherwise, with one test running (the usual case), that is the one.
  */
 internal object SpringScenarios {
-    /** Clock source for every event the starter captures: one JVM, one clock. */
-    const val SOURCE: String = "jvm"
-
     /** Who sent a request, set by our client interceptor so another app's filter can name it. */
     const val CALLER_HEADER: String = LsdHeaders.CALLER
 
@@ -49,9 +45,8 @@ internal object SpringScenarios {
 
     /** The consume each record of this thread's last poll was drawn as, by the record itself (see [polled]). */
     private val polled = ThreadLocal<IdentityHashMap<Any, Pair<LsdScenario, String>>?>()
-    private val log = System.getLogger("io.github.lsdconsulting.lsd.mono.springboot")
 
-    @Volatile private var warned = false
+    val guard: CaptureGuard = CaptureGuard("spring", "io.github.lsdconsulting.lsd.mono.springboot")
 
     /** [environment] is the test's application context's, for what needs its names (see [clientSettingsOf]). */
     fun started(
@@ -272,34 +267,6 @@ internal object SpringScenarios {
         }
     }
 
-    /** The starter's own propagation headers are plumbing, not part of the conversation. */
-    fun isOwnHeader(name: String): Boolean = name.startsWith("lsd-", ignoreCase = true)
-
-    fun newId(): String = UUID
-        .randomUUID()
-        .toString()
-        .replace("-", "")
-        .take(16)
-
     /** Capture must never break the app or the test: log the first failure, drop the event. */
-    inline fun <T> guarded(fallback: T, block: () -> T): T =
-        try {
-            block()
-        } catch (e: VirtualMachineError) {
-            throw e
-        } catch (e: Throwable) {
-            // Dropped, but the thread's interrupt is not: whoever interrupted it still sees it.
-            if (e is InterruptedException) Thread.currentThread().interrupt()
-            warnOnce(e)
-            fallback
-        }
-
-    fun warnOnce(e: Throwable) {
-        if (warned) {
-            log.log(Level.DEBUG, "lsd-mono spring capture failed", e)
-        } else {
-            warned = true
-            log.log(Level.WARNING, "lsd-mono spring capture failed; the event is left out of the diagram", e)
-        }
-    }
+    inline fun <T> guarded(fallback: T, block: () -> T): T = guard.guarded(fallback, block)
 }

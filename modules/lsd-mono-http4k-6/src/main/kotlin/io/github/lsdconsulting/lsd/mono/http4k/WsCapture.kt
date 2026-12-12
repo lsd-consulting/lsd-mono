@@ -5,6 +5,8 @@ import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.WsDrawer
 import org.http4k.core.Request
 import org.http4k.routing.WsResponseWithContext
 import org.http4k.websocket.Websocket
@@ -44,7 +46,7 @@ internal class WsCapture(
                     .builder(InteractionKind.REQUEST, caller, app, Calls.label(request))
                     .interactionId(id)
                     .trace(Trace(scenario.correlationId, id, inbound.parent))
-                    .source(Calls.SOURCE)
+                    .source(CallIds.SOURCE)
                     .startedAt(Instant.now())
                     .headers(Calls.headers(request))
                     .build(),
@@ -59,7 +61,7 @@ internal class WsCapture(
                 throw e
             }
         reply(scenario, caller, id, t0, "101", "101 Switching Protocols", null)
-        val socket = Socket(WsDrawing(scenario, app, shown), app, caller, request)
+        val socket = Socket(wsDrawing(scenario, app, shown), app, caller, request)
         val tapped: WsConsumer = { ws -> response.consumer(socket.tap(ws)) }
         // Keep what routing recorded (the route's template) on the response.
         return if (response is WsResponseWithContext) {
@@ -83,8 +85,8 @@ internal class WsCapture(
                 .builder(InteractionKind.RESPONSE, app, caller, label)
                 .status(status)
                 .replyTo(id)
-                .source(Calls.SOURCE)
-                .durationMs(Calls.elapsedMs(t0))
+                .source(CallIds.SOURCE)
+                .durationMs(CallIds.elapsedMs(t0))
                 .data(data)
                 .build(),
         )
@@ -92,7 +94,7 @@ internal class WsCapture(
 
     /** One connection, and the message the app is handling (its calls nest under it). */
     private class Socket(
-        val drawing: WsDrawing,
+        val drawing: WsDrawer,
         val app: String,
         val caller: String,
         val handshake: Request,
@@ -103,7 +105,7 @@ internal class WsCapture(
             // Registered before the app's own handlers, so a message is drawn before its replies.
             // A message left out (over the cap) still gets a span of its own, so the app's calls
             // while handling it are not nested under an earlier message.
-            ws.onMessage { lastIn = drawing.message(caller, app, it) ?: Calls.newId() }
+            ws.onMessage { lastIn = drawing.message(caller, app, it) ?: CallIds.newId() }
             ws.onClose { drawing.close(caller, app, it) }
             ws.onError { drawing.error(caller, app, it) }
             return Tapped(ws)
@@ -112,7 +114,7 @@ internal class WsCapture(
         /** Runs an app handler with the scenario bound, so its HTTP calls are drawn from [app]. */
         fun <T> within(block: () -> T): T {
             val previous = Calls.serving.get()
-            Calls.serving.set(Serving(drawing.scenario, app, lastIn ?: Calls.newId(), handshake))
+            Calls.serving.set(Serving(drawing.scenario, app, lastIn ?: CallIds.newId(), handshake))
             try {
                 return drawing.scenario.bind().use { block() }
             } finally {

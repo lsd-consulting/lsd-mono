@@ -1,12 +1,14 @@
 package io.github.lsdconsulting.lsd.mono.springboot
 
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import org.springframework.util.ClassUtils
 import tools.jackson.databind.json.JsonMapper
 
 /** A body as the inspector should show it: JSON as a tree when Jackson is there, else text. */
 internal object Bodies {
     /** Bodies larger than this are not buffered or captured. */
-    const val LIMIT: Int = 256 * 1024
+    const val LIMIT: Int = BodyCapture.LIMIT
 
     private val jackson = ClassUtils.isPresent("tools.jackson.databind.json.JsonMapper", Bodies::class.java.classLoader)
 
@@ -45,9 +47,10 @@ internal object Bodies {
 }
 
 /** `201 Created`, `402 Payment Required`. */
-internal fun statusLabel(code: Int): String {
-    val reason = org.springframework.http.HttpStatus
-        .resolve(code)
-        ?.reasonPhrase
-    return if (reason == null) code.toString() else "$code $reason"
-}
+internal fun statusLabel(code: Int): String =
+    CallIds.statusLabel(
+        code,
+        org.springframework.http.HttpStatus
+            .resolve(code)
+            ?.reasonPhrase,
+    )

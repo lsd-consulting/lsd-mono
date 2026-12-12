@@ -4,14 +4,13 @@ import io.github.lsdconsulting.lsd.mono.jvm.LsdBinding
 import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CaptureGuard
 import io.ktor.http.Headers
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.ThreadContextElement
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.logging.Level
-import java.util.logging.Logger
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -71,19 +70,14 @@ internal class ServingElement(
 }
 
 internal object Calls {
-    const val SOURCE: String = "jvm"
-
     /** Who made a call, so the app's server plugin names its caller (another app's client plugin). */
     const val CALLER_HEADER: String = LsdHeaders.CALLER
 
     /** The span a call was made under, so the request it starts nests under the one it serves. */
     const val PARENT_SPAN_HEADER: String = LsdHeaders.PARENT_SPAN
 
-    /** The client plugin's call id, so the server plugin in the same JVM can take the call over. */
-    const val CALL_HEADER: String = "lsd-call"
-
     /** The headers the client plugin adds, dropped from a copy of a request it tagged. */
-    val OWN_HEADERS: List<String> = listOf(LsdHeaders.SCENARIO, CALLER_HEADER, CALL_HEADER, PARENT_SPAN_HEADER)
+    val OWN_HEADERS: List<String> = listOf(LsdHeaders.SCENARIO, CALLER_HEADER, LsdHeaders.CALL, PARENT_SPAN_HEADER)
 
     /**
      * The failure the caller sees: the cause of a cancellation, when it has one (a timeout
@@ -94,26 +88,20 @@ internal object Calls {
 
     private const val MAX_CAUSES = 8
 
-    private val log = Logger.getLogger("io.github.lsdconsulting.lsd.mono.ktor")
-
-    @Volatile private var warned = false
+    /** A cancelled coroutine is the app's to see, so cancellation is never swallowed. */
+    val guard: CaptureGuard = CaptureGuard("ktor", "io.github.lsdconsulting.lsd.mono.ktor", rethrowCancellation = true)
 
     val lsd: LsdContext get() = LsdContext.instance
 
-    /** Calls made in this JVM that the server plugin may still take over, by [CALL_HEADER]. */
+    /** Calls made in this JVM that the server plugin may still take over, by [LsdHeaders.CALL]. */
     val pending: MutableMap<String, PendingCall> = ConcurrentHashMap()
-
-    fun newId(): String = "%016x".format(ThreadLocalRandom.current().nextLong())
-
-    /** `lsd-scenario`, `lsd-caller` and the rest are ours: never drawn as the app's headers. */
-    fun isOwnHeader(name: String): Boolean = name.lowercase().startsWith("lsd-")
 
     /** The headers as drawn: ours left out, repeated names joined. */
     fun headers(vararg all: Headers): Map<String, String> {
         val drawn = LinkedHashMap<String, String>()
         for (headers in all) {
             headers.forEach { name, values ->
-                if (!isOwnHeader(name) && drawn.keys.none { it.equals(name, ignoreCase = true) }) {
+                if (!CallIds.isOwnHeader(name) && drawn.keys.none { it.equals(name, ignoreCase = true) }) {
                     drawn[name] = values.joinToString(", ")
                 }
             }
@@ -121,45 +109,12 @@ internal object Calls {
         return drawn
     }
 
-    /** `GET /orders?page=2`. */
-    fun label(
-        method: String,
-        path: String,
-        query: String,
-    ): String = "$method ${path.ifEmpty { "/" }}${if (query.isEmpty()) "" else "?$query"}"
-
-    /** Milliseconds since [t0], a [System.nanoTime]. */
-    fun elapsedMs(t0: Long): Double = (System.nanoTime() - t0) / 1_000_000.0
-
     /** `201 Created`. */
-    fun statusLabel(status: HttpStatusCode): String =
-        if (status.description.isBlank()) status.value.toString() else "${status.value} ${status.description}"
+    fun statusLabel(status: HttpStatusCode): String = CallIds.statusLabel(status.value, status.description)
 
     /** Capture never breaks the app: a failure leaves the event out, with one warning. */
     inline fun <T> guarded(
         fallback: T,
         block: () -> T,
-    ): T =
-        try {
-            block()
-        } catch (e: VirtualMachineError) {
-            throw e
-        } catch (e: CancellationException) {
-            // The coroutine is being cancelled: that is the app's to see, not ours to swallow.
-            throw e
-        } catch (e: Throwable) {
-            // Swallowing an interrupt would hide it from the app: keep the thread marked.
-            if (e is InterruptedException) Thread.currentThread().interrupt()
-            warnOnce(e)
-            fallback
-        }
-
-    fun warnOnce(e: Throwable) {
-        if (warned) {
-            log.log(Level.FINE, "lsd-mono ktor capture failed", e)
-        } else {
-            warned = true
-            log.log(Level.WARNING, "lsd-mono ktor capture failed; the event is left out of the diagram", e)
-        }
-    }
+    ): T = guard.guarded(fallback, block)
 }

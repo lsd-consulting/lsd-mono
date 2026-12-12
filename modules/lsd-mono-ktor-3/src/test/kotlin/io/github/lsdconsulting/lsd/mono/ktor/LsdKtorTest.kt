@@ -1,6 +1,7 @@
 package io.github.lsdconsulting.lsd.mono.ktor
 
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.ktor.Scenarios.arrow
 import io.github.lsdconsulting.lsd.mono.ktor.Scenarios.body
@@ -169,7 +170,7 @@ class LsdKtorTest {
         val remote = seen.getValue("payments.example.com")
         assertNull(remote[LsdHeaders.SCENARIO], "only allowed hosts are sent the scenario")
         assertNull(remote[Calls.CALLER_HEADER])
-        assertEquals(listOf(Calls.CALL_HEADER), remote.names().filter { Calls.isOwnHeader(it) }, "only the opaque call id")
+        assertEquals(listOf(LsdHeaders.CALL), remote.names().filter { CallIds.isOwnHeader(it) }, "only the opaque call id")
     }
 
     @Test
@@ -257,7 +258,7 @@ class LsdKtorTest {
         }
         assertEquals("""{"quantity":2}""", seen.get())
         assertNull(sent.get()[LsdHeaders.SCENARIO])
-        assertNull(sent.get()[Calls.CALL_HEADER])
+        assertNull(sent.get()[LsdHeaders.CALL])
         assertTrue(Calls.pending.isEmpty())
     }
 
@@ -305,8 +306,8 @@ class LsdKtorTest {
     fun `names and labels`() {
         assertEquals("201 Created", Calls.statusLabel(HttpStatusCode.Created))
         assertEquals("599", Calls.statusLabel(HttpStatusCode(599, "")))
-        assertEquals("GET /", Calls.label("GET", "", ""))
-        assertEquals("GET /a?b=1", Calls.label("GET", "/a", "b=1"))
+        assertEquals("GET /", CallIds.label("GET", "", ""))
+        assertEquals("GET /a?b=1", CallIds.label("GET", "/a", "b=1"))
         assertEquals("127.0.0.1:9000", ClientCapture.nameOf(Url("http://127.0.0.1:9000/x")))
         assertEquals("localhost", ClientCapture.nameOf(Url("http://localhost/x")))
         assertEquals("api.example.com", ClientCapture.nameOf(Url("https://api.example.com:8443/x")))

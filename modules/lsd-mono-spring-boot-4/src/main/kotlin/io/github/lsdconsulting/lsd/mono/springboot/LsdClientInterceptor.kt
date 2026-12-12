@@ -3,6 +3,7 @@ package io.github.lsdconsulting.lsd.mono.springboot
 import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpRequest
@@ -39,7 +40,7 @@ internal class LsdClientInterceptor(
         // A call into this app's own server is drawn once, by its inbound filter.
         if (names.isSelf(uri)) return execution.execute(request, body)
 
-        val id = SpringScenarios.newId()
+        val id = CallIds.newId()
         val target = guarded(uri.host ?: "?") { names.of(uri) }
         val started = Instant.now()
         val t0 = System.nanoTime()
@@ -50,7 +51,7 @@ internal class LsdClientInterceptor(
                     .builder(InteractionKind.REQUEST, caller, target, "${request.method} ${uri.rawPath.ifEmpty { "/" }}$query")
                     .interactionId(id)
                     .trace(Trace(scenario.correlationId, id, parent))
-                    .source(SpringScenarios.SOURCE)
+                    .source(CallIds.SOURCE)
                     .startedAt(started)
                     .data(Bodies.read(body, request.headers.contentType?.toString()))
                     .headers(flatten(request.headers))
@@ -99,7 +100,7 @@ internal class LsdClientInterceptor(
     private fun flatten(headers: HttpHeaders): Map<String, String> =
         headers
             .headerNames()
-            .filterNot(SpringScenarios::isOwnHeader)
+            .filterNot(CallIds::isOwnHeader)
             .associateWith { headers.getValuesAsList(it).joinToString(", ") }
 }
 

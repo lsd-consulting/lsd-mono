@@ -1,5 +1,7 @@
 package io.github.lsdconsulting.lsd.mono.http4k
 
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.WsDrawer
 import org.http4k.core.Filter
 import org.http4k.lens.BiDiWsMessageLens
 import org.http4k.websocket.WebsocketFactory
@@ -22,13 +24,13 @@ import org.http4k.websocket.WsFilter
  */
 public object LsdHttp4k {
     /** Who a call comes from when nothing says: a test calling the app. */
-    public const val DEFAULT_CLIENT: String = "Client"
+    public const val DEFAULT_CLIENT: String = CallIds.DEFAULT_CLIENT
 
     /** Who a server filter serves as when not named. */
-    public const val DEFAULT_APP: String = "App"
+    public const val DEFAULT_APP: String = CallIds.DEFAULT_APP
 
     /** How many messages each WebSocket draws before it only counts them. */
-    public const val DEFAULT_MESSAGES_SHOWN: Int = 20
+    public const val DEFAULT_MESSAGES_SHOWN: Int = WsDrawer.DEFAULT_MESSAGES_SHOWN
 
     /**
      * Draws each request the app serves, from its caller (another app's [clientFilter], else

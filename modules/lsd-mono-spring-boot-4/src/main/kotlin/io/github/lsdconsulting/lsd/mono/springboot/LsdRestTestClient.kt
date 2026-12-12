@@ -4,6 +4,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpRequest
@@ -74,7 +75,7 @@ public object LsdRestTestClient {
             if (guarded(null) { ClientDrawnCalls.drawnByClient(request.headers.getFirst(ClientDrawnCalls.HEADER)) } != null) {
                 return execution.execute(request, body)
             }
-            val id = SpringScenarios.newId()
+            val id = CallIds.newId()
             val names = guarded(null) { ClientSettings.of(scenario).names } ?: return execution.execute(request, body)
             val parent = SpringScenarios.parentOf(scenario)
             val caller = if (parent == null) names.client else names.app
@@ -87,7 +88,7 @@ public object LsdRestTestClient {
                         .builder(InteractionKind.REQUEST, caller, names.app, "${request.method} ${uri.rawPath.ifEmpty { "/" }}$query")
                         .interactionId(id)
                         .trace(Trace(scenario.correlationId, id, parent))
-                        .source(SpringScenarios.SOURCE)
+                        .source(CallIds.SOURCE)
                         .startedAt(Instant.now())
                         .data(Bodies.read(body, request.headers.contentType?.toString()))
                         .headers(flatten(request.headers))
@@ -129,7 +130,7 @@ public object LsdRestTestClient {
         private fun flatten(headers: HttpHeaders): Map<String, String> =
             headers
                 .headerNames()
-                .filterNot(SpringScenarios::isOwnHeader)
+                .filterNot(CallIds::isOwnHeader)
                 .associateWith { headers.getValuesAsList(it).joinToString(", ") }
     }
 }

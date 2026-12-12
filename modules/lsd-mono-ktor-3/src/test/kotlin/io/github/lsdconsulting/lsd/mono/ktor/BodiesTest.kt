@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.ktor
 
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -73,9 +74,9 @@ class BodiesTest {
 
     @Test
     fun `a body of exactly the limit is shown, and one byte more is summarised`() {
-        assertNull(Bodies.summary("text/plain", null, Bodies.LIMIT.toLong()), "a stream of exactly the limit is read")
-        assertEquals(Bodies.tooLarge(Bodies.LIMIT + 1L), Bodies.summary("text/plain", null, Bodies.LIMIT + 1L)?.value)
-        val exact = Shown(ByteArrayContent(big(Bodies.LIMIT))).data
+        assertNull(BodyCapture.summary("text/plain", null, BodyCapture.LIMIT.toLong()), "a stream of exactly the limit is read")
+        assertEquals(BodyCapture.tooLarge(BodyCapture.LIMIT + 1L), BodyCapture.summary("text/plain", null, BodyCapture.LIMIT + 1L)?.value)
+        val exact = Shown(ByteArrayContent(big(BodyCapture.LIMIT))).data
         assertTrue(exact !is Map<*, *>, "a body in memory of exactly the limit is shown: $exact")
     }
 
@@ -96,12 +97,15 @@ class BodiesTest {
 
     @Test
     fun `a large body in memory, a compressed one and a stream known to be long are summarised`() {
-        assertEquals(mapOf("notShown" to "larger than 256 KiB", "size" to (Bodies.LIMIT + 1).toLong()), Shown(ByteArrayContent(big(Bodies.LIMIT + 1))).data)
+        assertEquals(
+            mapOf("notShown" to "larger than 256 KiB", "size" to (BodyCapture.LIMIT + 1).toLong()),
+            Shown(ByteArrayContent(big(BodyCapture.LIMIT + 1))).data,
+        )
         assertEquals(mapOf("encoding" to "gzip", "size" to 15), Shown(TextContent("not really gzip", ContentType.Text.Plain), "gzip").data)
-        val long = Streamed(big(10), contentLength = Bodies.LIMIT + 1L)
+        val long = Streamed(big(10), contentLength = BodyCapture.LIMIT + 1L)
         val shown = Shown(long)
         assertNull(shown.passed)
-        assertEquals(mapOf("notShown" to "larger than 256 KiB", "size" to (Bodies.LIMIT + 1).toLong()), shown.data)
+        assertEquals(mapOf("notShown" to "larger than 256 KiB", "size" to (BodyCapture.LIMIT + 1).toLong()), shown.data)
         assertEquals(false, long.read)
         val events = Streamed("data: 1\n\n".toByteArray(), ContentType.Text.EventStream)
         assertEquals(mapOf("stream" to "text/event-stream"), Shown(events).data)
@@ -113,16 +117,16 @@ class BodiesTest {
 
     @Test
     fun `a stream of unknown length is passed on as it is and shown once written`() {
-        val exact = big(Bodies.LIMIT)
+        val exact = big(BodyCapture.LIMIT)
         val teed = Shown(Streamed(exact))
         assertTrue(teed.calls.isEmpty(), "nothing is shown before it is written")
         assertArrayEquals(exact, teed.written())
         assertArrayEquals(exact, teed.data as ByteArray)
 
-        val over = big(Bodies.LIMIT + 1)
+        val over = big(BodyCapture.LIMIT + 1)
         val overTeed = Shown(Written({ it.writeFully(over) }))
         assertArrayEquals(over, overTeed.written())
-        assertEquals(mapOf("notShown" to "larger than 256 KiB", "size" to (Bodies.LIMIT + 1).toLong()), overTeed.data)
+        assertEquals(mapOf("notShown" to "larger than 256 KiB", "size" to (BodyCapture.LIMIT + 1).toLong()), overTeed.data)
 
         val parsed = Shown(Written({ it.writeFully("""{"ok":true}""".toByteArray()) }, json))
         assertEquals("""{"ok":true}""", String(parsed.written()))
@@ -209,7 +213,7 @@ class BodiesTest {
 
     @Test
     fun `a caller that goes away early is shown as a note of how far it got`() {
-        val long = Shown(Streamed(big(Bodies.LIMIT + 10)))
+        val long = Shown(Streamed(big(BodyCapture.LIMIT + 10)))
         runBlocking {
             val channel = ByteChannel()
             channel.cancel(IOException("gone"))
@@ -244,19 +248,19 @@ class BodiesTest {
 
     @Test
     fun `encodings and summaries`() {
-        assertNull(Bodies.encoding("identity"))
-        assertNull(Bodies.encoding(" "))
-        assertNull(Bodies.encoding(null as String?))
+        assertNull(BodyCapture.encoding("identity"))
+        assertNull(BodyCapture.encoding(" "))
+        assertNull(BodyCapture.encoding(null as String?))
         assertEquals("gzip", Bodies.encoding(headersOf(HttpHeaders.ContentEncoding, "gzip")))
-        assertNull(Bodies.summary("text/plain", null, 10L))
-        assertEquals(mapOf("encoding" to "gzip", "size" to 10L), Bodies.summary(null, "gzip", 10L)?.value)
-        assertEquals(mapOf("notShown" to "a stream of unknown length, passed on unread"), Bodies.unknownLength(null))
-        assertEquals(mapOf("encoding" to "gzip", "size" to 2), Bodies.show(byteArrayOf(1, 2), "gzip", null))
+        assertNull(BodyCapture.summary("text/plain", null, 10L))
+        assertEquals(mapOf("encoding" to "gzip", "size" to 10L), BodyCapture.summary(null, "gzip", 10L)?.value)
+        assertEquals(mapOf("notShown" to "a stream of unknown length, passed on unread"), BodyCapture.unknownLength(null))
+        assertEquals(mapOf("encoding" to "gzip", "size" to 2), BodyCapture.show(byteArrayOf(1, 2), "gzip", null))
         val once = mutableListOf<Any?>()
-        val shown = Bodies.Once { once += it }
+        val shown = BodyCapture.Once(Calls.guard) { once += it }
         shown(1)
         shown(2)
         assertEquals(listOf<Any?>(1), once)
-        assertSame(null, Bodies.show(ByteArray(0), null, null))
+        assertSame(null, BodyCapture.show(ByteArray(0), null, null))
     }
 }

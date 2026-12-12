@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.ktor
 
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.WsDrawer
 import io.github.lsdconsulting.lsd.mono.ktor.Calls.guarded
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
@@ -19,7 +20,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * and pongs are left out. A message sent in fragments is drawn once, from its first fragment.
  */
 internal class WsTap(
-    val drawing: WsDrawing,
+    val drawing: WsDrawer,
     private val local: String,
     private val remote: String,
 ) {

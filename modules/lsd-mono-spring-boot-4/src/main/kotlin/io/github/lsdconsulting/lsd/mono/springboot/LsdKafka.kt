@@ -4,6 +4,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ParticipantType
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.apache.kafka.clients.consumer.ConsumerInterceptor
@@ -89,7 +90,7 @@ internal object KafkaCapture {
         key?.let { out["kafka.key"] = Summaries.of(it) }
         place?.let { out[POLL_HEADER] = it }
         headers?.forEach { header ->
-            if (!SpringScenarios.isOwnHeader(header.key())) {
+            if (!CallIds.isOwnHeader(header.key())) {
                 out[header.key()] = header.value()?.toString(Charsets.UTF_8) ?: ""
             }
         }
@@ -144,7 +145,7 @@ internal class LsdKafkaProducerInterceptor : ProducerInterceptor<Any?, Any?> {
     override fun onSend(record: ProducerRecord<Any?, Any?>): ProducerRecord<Any?, Any?> {
         val scenario = guarded(null) { SpringScenarios.resolve() } ?: return record
         guarded(Unit) {
-            val id = SpringScenarios.newId()
+            val id = CallIds.newId()
             val parent = SpringScenarios.parentOf(scenario)
             val topic = record.topic()
             val publisher = if (parent == null) client else app
@@ -154,7 +155,7 @@ internal class LsdKafkaProducerInterceptor : ProducerInterceptor<Any?, Any?> {
                     .builder(InteractionKind.PUBLISH, publisher, topic, KafkaCapture.label(record.key()))
                     .interactionId(id)
                     .trace(Trace(scenario.correlationId, id, parent))
-                    .source(SpringScenarios.SOURCE)
+                    .source(CallIds.SOURCE)
                     .startedAt(Instant.now())
                     .data(KafkaCapture.payload(record.value()))
                     .headers(KafkaCapture.headers(record.key(), record.headers()))
@@ -201,7 +202,7 @@ internal class LsdKafkaProducerInterceptor : ProducerInterceptor<Any?, Any?> {
                 .builder(InteractionKind.RESPONSE, sent.topic, sent.publisher, name)
                 .status("error")
                 .replyTo(publishId)
-                .source(SpringScenarios.SOURCE)
+                .source(CallIds.SOURCE)
                 .durationMs((System.nanoTime() - sent.sentAt) / 1_000_000.0)
                 .data(
                     buildMap {
@@ -241,7 +242,7 @@ internal class LsdKafkaConsumerInterceptor : ConsumerInterceptor<Any?, Any?> {
             for ((index, record) in records.withIndex()) {
                 val publishId = KafkaCapture.publishId(record.headers())
                 val scenario = SpringScenarios.publishedBy(publishId) ?: SpringScenarios.resolve() ?: continue
-                val id = SpringScenarios.newId()
+                val id = CallIds.newId()
                 SpringScenarios.declare(scenario, ParticipantType.QUEUE.called(record.topic()))
                 scenario.ingest(
                     Interaction
@@ -258,7 +259,7 @@ internal class LsdKafkaConsumerInterceptor : ConsumerInterceptor<Any?, Any?> {
                         ).interactionId(id)
                         .replyTo(publishId)
                         .trace(Trace(scenario.correlationId, id, publishId))
-                        .source(SpringScenarios.SOURCE)
+                        .source(CallIds.SOURCE)
                         .startedAt(Instant.now())
                         .data(KafkaCapture.payload(record.value()))
                         .headers(KafkaCapture.headers(record.key(), record.headers(), KafkaCapture.place(index, count)))

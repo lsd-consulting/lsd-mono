@@ -6,6 +6,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import org.http4k.core.Filter
 import org.http4k.core.HttpHandler
 import org.http4k.core.Request
@@ -32,11 +33,11 @@ internal class ClientFilter(
         request: Request,
     ): Response {
         // A request already through a client filter (the filter applied twice) is drawn once.
-        if (request.header(Calls.CALL_HEADER) != null) return next(request)
+        if (request.header(LsdHeaders.CALL) != null) return next(request)
         val serving = Calls.serving.get()
         val scenario = guarded(null) { serving?.scenario ?: Calls.lsd.runningScenario() } ?: return next(request)
         val from = serving?.app ?: caller
-        val call = PendingCall(Calls.newId(), scenario, from, serving?.spanId)
+        val call = PendingCall(CallIds.newId(), scenario, from, serving?.spanId)
         val tagged = guarded(request) { tag(request, call) }
         val sent = guarded(Captured(tagged, null)) { Bodies.capture(tagged) }
         val previous = Calls.pendingHere.get()
@@ -49,7 +50,7 @@ internal class ClientFilter(
             } catch (e: Throwable) {
                 if (!call.isTaken) {
                     draw(call, request, started, sent.data)
-                    reply(call, request, Calls.elapsedMs(t0), "error", e.javaClass.simpleName, e.toString(), null)
+                    reply(call, request, CallIds.elapsedMs(t0), "error", e.javaClass.simpleName, e.toString(), null)
                 }
                 throw e
             } finally {
@@ -57,7 +58,7 @@ internal class ClientFilter(
                 Calls.pending.remove(call.id)
             }
         if (call.isTaken) return response
-        val durationMs = Calls.elapsedMs(t0)
+        val durationMs = CallIds.elapsedMs(t0)
         draw(call, request, started, sent.data)
         val headers = guarded(null) { Calls.headers(response) }
         // A streamed reply is drawn once it has been read (see Bodies), so it is never held up.
@@ -78,7 +79,7 @@ internal class ClientFilter(
             request
                 .header(LsdHeaders.SCENARIO, call.scenario.correlationId)
                 .header(Calls.CALLER_HEADER, call.caller)
-                .header(Calls.CALL_HEADER, call.id)
+                .header(LsdHeaders.CALL, call.id)
         return call.parent?.let { tagged.header(Calls.PARENT_SPAN_HEADER, it) } ?: tagged
     }
 
@@ -95,7 +96,7 @@ internal class ClientFilter(
                 .builder(InteractionKind.REQUEST, call.caller, to(request.uri), Calls.label(request))
                 .interactionId(call.id)
                 .trace(Trace(call.scenario.correlationId, call.id, call.parent))
-                .source(Calls.SOURCE)
+                .source(CallIds.SOURCE)
                 .startedAt(started)
                 .data(data)
                 .headers(Calls.headers(request))
@@ -117,7 +118,7 @@ internal class ClientFilter(
                 .builder(InteractionKind.RESPONSE, to(request.uri), call.caller, label)
                 .status(status)
                 .replyTo(call.id)
-                .source(Calls.SOURCE)
+                .source(CallIds.SOURCE)
                 .durationMs(durationMs)
                 .data(data)
                 .headers(headers)

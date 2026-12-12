@@ -3,6 +3,7 @@ package io.github.lsdconsulting.lsd.mono.springboot
 import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ParticipantType
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.aopalliance.intercept.MethodInterceptor
@@ -58,7 +59,7 @@ internal class LsdRepositoryInterceptor(
         val method = invocation.method
         if (method.declaringClass == Any::class.java) return invocation.proceed()
         val scenario = guarded(null) { SpringScenarios.resolve() } ?: return invocation.proceed()
-        val id = SpringScenarios.newId()
+        val id = CallIds.newId()
         val parent = SpringScenarios.parentOf(scenario)
         val caller = guarded(ParticipantNames.DEFAULT_CLIENT) { if (parent == null) names().client else names().app }
         val t0 = System.nanoTime()
@@ -70,7 +71,7 @@ internal class LsdRepositoryInterceptor(
                     .builder(InteractionKind.REQUEST, caller, target, Summaries.truncate("${method.name}(${args.joinToString(", ")})"))
                     .interactionId(id)
                     .trace(Trace(scenario.correlationId, id, parent))
-                    .source(SpringScenarios.SOURCE)
+                    .source(CallIds.SOURCE)
                     .startedAt(Instant.now())
                     .data(mapOf("method" to "${method.declaringClass.simpleName}.${method.name}", "arguments" to args))
                     .build(),

@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.ktor
 
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.ktor.Scenarios.arrow
 import io.github.lsdconsulting.lsd.mono.ktor.Scenarios.body
@@ -178,7 +179,7 @@ class StreamingTest {
     @Test
     fun `the client draws the bodies it sends, and summarises the ones it cannot show`() {
         val scenario = start()
-        val big = "x".repeat(Bodies.LIMIT + 1)
+        val big = "x".repeat(BodyCapture.LIMIT + 1)
         val url =
             serve {
                 routing {

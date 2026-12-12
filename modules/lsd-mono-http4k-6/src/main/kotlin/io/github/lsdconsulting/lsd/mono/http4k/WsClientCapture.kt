@@ -5,6 +5,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import org.http4k.core.Headers
 import org.http4k.core.Method
 import org.http4k.core.Request
@@ -71,10 +72,10 @@ internal class WsClientCapture(
         headers: Headers,
     ): Socket? {
         // Headers already through a client capture (wrapped twice) are drawn once.
-        if (headers.any { it.first.equals(Calls.CALL_HEADER, ignoreCase = true) }) return null
+        if (headers.any { it.first.equals(LsdHeaders.CALL, ignoreCase = true) }) return null
         val serving = Calls.serving.get()
         val scenario = serving?.scenario ?: Calls.lsd.runningScenario() ?: return null
-        val call = PendingCall(Calls.newId(), scenario, serving?.app ?: caller, serving?.spanId)
+        val call = PendingCall(CallIds.newId(), scenario, serving?.app ?: caller, serving?.spanId)
         return Socket(call, uri, headers)
     }
 
@@ -86,7 +87,7 @@ internal class WsClientCapture(
     ) {
         val local: String = call.caller
         val remote: String = target ?: ClientFilter.nameOf(uri)
-        val drawing = WsDrawing(call.scenario, local, shown)
+        val drawing = wsDrawing(call.scenario, local, shown)
         private val handshake = Request(Method.GET, uri).headers(appHeaders)
         private val started = Instant.now()
         private val t0 = System.nanoTime()
@@ -116,7 +117,7 @@ internal class WsClientCapture(
                 listOfNotNull(
                     LsdHeaders.SCENARIO to call.scenario.correlationId,
                     Calls.CALLER_HEADER to call.caller,
-                    Calls.CALL_HEADER to call.id,
+                    LsdHeaders.CALL to call.id,
                     call.parent?.let { Calls.PARENT_SPAN_HEADER to it },
                 )
             return headers + ours
@@ -162,7 +163,7 @@ internal class WsClientCapture(
                         .builder(InteractionKind.REQUEST, local, remote, Calls.label(handshake))
                         .interactionId(call.id)
                         .trace(Trace(call.scenario.correlationId, call.id, call.parent))
-                        .source(Calls.SOURCE)
+                        .source(CallIds.SOURCE)
                         .startedAt(started)
                         .headers(Calls.headers(handshake))
                         .build(),
@@ -172,8 +173,8 @@ internal class WsClientCapture(
                         .builder(InteractionKind.RESPONSE, remote, local, label)
                         .status(status)
                         .replyTo(call.id)
-                        .source(Calls.SOURCE)
-                        .durationMs(Calls.elapsedMs(t0))
+                        .source(CallIds.SOURCE)
+                        .durationMs(CallIds.elapsedMs(t0))
                         .data(data)
                         .build(),
                 )

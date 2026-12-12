@@ -6,6 +6,8 @@ import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.ktor.Calls.guarded
 import io.ktor.client.HttpClient
 import io.ktor.client.call.HttpClientCall
@@ -92,10 +94,10 @@ internal class ClientCapture(
     ): HttpClientCall {
         // A redirect or retry sends a copy of a request this plugin tagged: a call of its own, so
         // the copy's tags are dropped, and it is tagged again for where it goes now.
-        if (request.headers.contains(Calls.CALL_HEADER)) Calls.OWN_HEADERS.forEach { request.headers.remove(it) }
+        if (request.headers.contains(LsdHeaders.CALL)) Calls.OWN_HEADERS.forEach { request.headers.remove(it) }
         val serving = currentCoroutineContext()[ServingElement]?.serving
         val scenario = guarded(null) { serving?.scenario ?: Calls.lsd.runningScenario() } ?: return proceed()
-        val call = PendingCall(Calls.newId(), scenario, serving?.app ?: caller, serving?.spanId)
+        val call = PendingCall(CallIds.newId(), scenario, serving?.app ?: caller, serving?.spanId)
         val url = request.url.build()
         val sent = guarded(Sent(request.method.value, url, null, null)) {
             Sent(request.method.value, url, requestData(request.body), requestHeaders(request))
@@ -110,22 +112,22 @@ internal class ClientCapture(
                 val error = Calls.cause(e)
                 if (!call.isTaken) {
                     draw(call, sent, started)
-                    reply(call, sent, Calls.elapsedMs(t0), "error", error.javaClass.simpleName, error.toString(), null)
+                    reply(call, sent, CallIds.elapsedMs(t0), "error", error.javaClass.simpleName, error.toString(), null)
                 } else if (call.replied.compareAndSet(false, true)) {
                     // The server plugin took the call and has not replied (a client timeout
                     // cancelled its handler): the failure the caller sees is the reply, once.
-                    reply(call, sent, Calls.elapsedMs(t0), "error", error.javaClass.simpleName, error.toString(), null, call.server)
+                    reply(call, sent, CallIds.elapsedMs(t0), "error", error.javaClass.simpleName, error.toString(), null, call.server)
                 }
                 throw e
             } finally {
                 Calls.pending.remove(call.id)
             }
         if (call.isTaken) return response
-        val durationMs = Calls.elapsedMs(t0)
+        val durationMs = CallIds.elapsedMs(t0)
         draw(call, sent, started)
         val status = response.response.status
         val headers = guarded(null) { Calls.headers(response.response.headers) }
-        val replied = Bodies.Once { data -> reply(call, sent, durationMs, status.value.toString(), Calls.statusLabel(status), data, headers) }
+        val replied = BodyCapture.Once(Calls.guard) { data -> reply(call, sent, durationMs, status.value.toString(), Calls.statusLabel(status), data, headers) }
         if (status == HttpStatusCode.SwitchingProtocols) {
             replied(null)
             guarded(Unit) { response.attributes.put(SOCKET, Socket(call, to(url))) }
@@ -155,10 +157,10 @@ internal class ClientCapture(
         return when (content) {
             is OutgoingContent.ByteArrayContent -> {
                 val bytes = content.bytes()
-                if (bytes.size > Bodies.LIMIT) Bodies.tooLarge(bytes.size.toLong()) else Bodies.show(bytes, encoding, contentType)
+                if (bytes.size > BodyCapture.LIMIT) BodyCapture.tooLarge(bytes.size.toLong()) else BodyCapture.show(bytes, encoding, contentType)
             }
             is OutgoingContent.ReadChannelContent, is OutgoingContent.WriteChannelContent ->
-                Bodies.summary(contentType, encoding, content.contentLength)?.value ?: Bodies.unknownLength(contentType)
+                BodyCapture.summary(contentType, encoding, content.contentLength)?.value ?: BodyCapture.unknownLength(contentType)
             else -> null
         }
     }
@@ -181,7 +183,7 @@ internal class ClientCapture(
         // The call id goes to every host: it is opaque, and lets the server plugin in this JVM
         // know the call by whatever name it is reached (its IP, a Docker alias), so it is drawn once.
         Calls.pending[call.id] = call
-        request.headers.append(Calls.CALL_HEADER, call.id)
+        request.headers.append(LsdHeaders.CALL, call.id)
         val allowed = inMemory || call.scenario.bind().use { Calls.lsd.scenarioHeaderValue(url.host) } != null
         if (!allowed) return
         request.headers.append(LsdHeaders.SCENARIO, call.scenario.correlationId)
@@ -199,31 +201,31 @@ internal class ClientCapture(
     @OptIn(InternalAPI::class)
     private suspend fun body(
         call: HttpClientCall,
-        replied: Bodies.Once,
+        replied: BodyCapture.Once,
     ): HttpClientCall? {
         val response = call.response
         val contentType = response.contentType()?.toString()
         val length = response.contentLength()
-        Bodies.summary(contentType, Bodies.encoding(response.headers), length)?.let {
+        BodyCapture.summary(contentType, Bodies.encoding(response.headers), length)?.let {
             replied(it.value)
             return null
         }
         val raw = response.rawContent
         if (length != null) {
             val head = Bodies.readHead(raw, length.toInt())
-            replied(head.getOrNull()?.let { Bodies.show(it, null, contentType) })
+            replied(head.getOrNull()?.let { BodyCapture.show(it, null, contentType) })
             return call.replaceResponse { head.fold({ ByteReadChannel(it) }, { e -> ByteChannel().also { it.cancel(e) } }) }
         }
         // A saved response hands out a new channel on each read: its bytes are in memory already.
         if (raw !== response.rawContent) {
             val bytes = raw.readRemaining().readByteArray()
-            replied(if (bytes.size > Bodies.LIMIT) Bodies.tooLarge(bytes.size.toLong()) else Bodies.show(bytes, null, contentType))
+            replied(if (bytes.size > BodyCapture.LIMIT) BodyCapture.tooLarge(bytes.size.toLong()) else BodyCapture.show(bytes, null, contentType))
             return null
         }
         val pipe = ByteChannel()
         response.launch {
             try {
-                Bodies.Keeper(contentType, replied).copy(raw, pipe)
+                BodyCapture.Keeper(contentType, replied).copy(raw, pipe)
                 pipe.flushAndClose()
             } catch (e: Throwable) {
                 pipe.cancel(e)
@@ -246,7 +248,7 @@ internal class ClientCapture(
             // hand over a raw session, so this is never reached on the engines tested here.
             if (session is DefaultWebSocketSession) return@guarded null
             val from = socket.call.caller
-            val tap = WsTap(WsDrawing(socket.call.scenario, from, shown), from, socket.to)
+            val tap = WsTap(wsDrawing(socket.call.scenario, from, shown), from, socket.to)
             HttpResponseContainer(container.expectedType, tap.wrap(session))
         }
 
@@ -259,10 +261,10 @@ internal class ClientCapture(
     ) = guarded(Unit) {
         call.scenario.ingest(
             Interaction
-                .builder(InteractionKind.REQUEST, call.caller, to(sent.url), Calls.label(sent.method, sent.url.encodedPath, sent.url.encodedQuery))
+                .builder(InteractionKind.REQUEST, call.caller, to(sent.url), CallIds.label(sent.method, sent.url.encodedPath, sent.url.encodedQuery))
                 .interactionId(call.id)
                 .trace(Trace(call.scenario.correlationId, call.id, call.parent))
-                .source(Calls.SOURCE)
+                .source(CallIds.SOURCE)
                 .startedAt(started)
                 .data(sent.data)
                 .headers(sent.headers)
@@ -285,7 +287,7 @@ internal class ClientCapture(
                 .builder(InteractionKind.RESPONSE, from ?: to(sent.url), call.caller, label)
                 .status(status)
                 .replyTo(call.id)
-                .source(Calls.SOURCE)
+                .source(CallIds.SOURCE)
                 .durationMs(durationMs)
                 .data(data)
                 .headers(headers)

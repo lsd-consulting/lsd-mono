@@ -1,6 +1,8 @@
 package io.github.lsdconsulting.lsd.mono.ktor
 
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.ktor.Scenarios.arrow
 import io.github.lsdconsulting.lsd.mono.ktor.Scenarios.body
@@ -228,8 +230,8 @@ class ClientHopsTest {
         val remote = seen.getValue("payments.example.com")
         assertNull(remote[LsdHeaders.SCENARIO], "the redirect does not carry the scenario on: $remote")
         assertNull(remote[Calls.CALLER_HEADER])
-        assertEquals(1, remote.getAll(Calls.CALL_HEADER)?.size, "only a fresh call id: $remote")
-        assertNotNull(seen.getValue("localhost")[Calls.CALL_HEADER])
+        assertEquals(1, remote.getAll(LsdHeaders.CALL)?.size, "only a fresh call id: $remote")
+        assertNotNull(seen.getValue("localhost")[LsdHeaders.CALL])
     }
 
     private fun Application.slow(done: CompletableDeferred<Unit>) {
@@ -361,8 +363,8 @@ class ClientHopsTest {
         assertNotNull(local[Calls.PARENT_SPAN_HEADER], "the first hop nests under the request being served: $local")
         assertEquals(1, redirected.getAll(Calls.PARENT_SPAN_HEADER)?.size, "an allowed hop gets one parent span, not the copied one too: $redirected")
         val remote = seen[2].second
-        assertEquals(listOf(Calls.CALL_HEADER), remote.names().filter { Calls.isOwnHeader(it) }.map { it.lowercase() }, "only the opaque call id: $remote")
-        assertEquals(1, remote.getAll(Calls.CALL_HEADER)?.size, "one fresh call id: $remote")
+        assertEquals(listOf(LsdHeaders.CALL), remote.names().filter { CallIds.isOwnHeader(it) }.map { it.lowercase() }, "only the opaque call id: $remote")
+        assertEquals(1, remote.getAll(LsdHeaders.CALL)?.size, "one fresh call id: $remote")
     }
 
     /**
@@ -398,7 +400,7 @@ class ClientHopsTest {
 
     @Test
     fun `a saved response of exactly the body limit is shown, and one byte more is noted as too large`() {
-        for (size in listOf(Bodies.LIMIT, Bodies.LIMIT + 1)) {
+        for (size in listOf(BodyCapture.LIMIT, BodyCapture.LIMIT + 1)) {
             val scenario = start("saved-$size")
             val port =
                 serve {
@@ -416,7 +418,7 @@ class ClientHopsTest {
             val drawn = report(scenario, "saved-$size")
             assertEquals(listOf("GET /big", "200 OK"), drawn.labels, "size $size")
             val body = drawn.messages[1].body()
-            if (size == Bodies.LIMIT) {
+            if (size == BodyCapture.LIMIT) {
                 assertTrue(body is String && body.startsWith("aaaa"), "size $size is shown: ${body.toString().take(80)}")
             } else {
                 assertEquals("larger than 256 KiB", (body as Map<*, *>)["notShown"], "size $size: $body")

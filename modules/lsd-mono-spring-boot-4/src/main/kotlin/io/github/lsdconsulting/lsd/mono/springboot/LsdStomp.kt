@@ -125,8 +125,8 @@ internal object Stomp {
     /** What the popup shows of a frame's body. */
     fun body(payload: Any?): Any? =
         when (payload) {
-            is ByteArray -> if (payload.isEmpty()) null else WsDrawing.popup(payload)
-            is String -> if (payload.isEmpty()) null else WsDrawing.popup(payload.toByteArray())
+            is ByteArray -> if (payload.isEmpty()) null else SpringWs.popup(payload)
+            is String -> if (payload.isEmpty()) null else SpringWs.popup(payload.toByteArray())
             else -> null
         }
 }
