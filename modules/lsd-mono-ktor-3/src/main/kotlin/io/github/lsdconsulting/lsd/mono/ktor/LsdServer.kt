@@ -7,10 +7,10 @@ import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.AppScenarios
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
-import io.github.lsdconsulting.lsd.mono.jvm.domain.ScenarioError
-import io.github.lsdconsulting.lsd.mono.jvm.domain.Status
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.RequestOutcome
 import io.github.lsdconsulting.lsd.mono.ktor.Calls.guarded
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -34,7 +34,6 @@ import io.ktor.utils.io.ClosedByteChannelException
 import io.ktor.utils.io.InternalAPI
 import io.ktor.utils.io.KtorDsl
 import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
@@ -148,16 +147,14 @@ internal class ServerCapture(
         }
 
         private fun complete(title: String) {
-            val failure = failure
             val status = status
-            when {
-                failure != null && wentAway(failure) -> scenario.complete(title, "The caller went away before the app replied.", Status.WARN)
-                failure != null -> scenario.complete(title, null, Status.ERROR, ScenarioError.of(failure.javaClass.simpleName, failure))
-                status != null && status.value >= SERVER_ERROR ->
-                    scenario.complete(title, null, Status.ERROR, ScenarioError.of("Server error", "The app replied ${Calls.statusLabel(status)}", null))
-                closedEarly -> scenario.complete(title, "The reply was cut short before its end.", Status.WARN)
-                else -> scenario.complete(title)
-            }
+            AppScenarios.complete(
+                scenario,
+                title,
+                RequestOutcome(failure, status?.value, closedEarly = closedEarly),
+                wentAway = ::wentAway,
+                statusLabel = { code -> status?.let(Calls::statusLabel) ?: code.toString() },
+            )
         }
     }
 
@@ -219,8 +216,7 @@ internal class ServerCapture(
     }
 
     /** `GET /orders`: the method and the path, without the query. Kept short, as a path may be anything. */
-    private fun appTitle(call: ApplicationCall): String =
-        CallIds.label(call.request.httpMethod.value, call.request.path(), "").take(MAX_TITLE)
+    private fun appTitle(call: ApplicationCall): String = AppScenarios.title(call.request.httpMethod.value, call.request.path())
 
     /**
      * The request body as drawn. One of known length up to the limit is read now, and the app is
@@ -294,25 +290,19 @@ internal class ServerCapture(
     }
 
     companion object {
-        private const val SERVER_ERROR = 500
-        private const val MAX_TITLE = 200
-        private const val MAX_CAUSES = 8
         private const val CHANNEL_WRITE_EXCEPTION = "io.ktor.util.cio.ChannelWriteException"
-        private val GONE = listOf("Broken pipe", "Connection reset", "Connection closed")
         val INBOUND: AttributeKey<Inbound> = AttributeKey("lsd-mono.inbound")
 
         /**
          * The caller went away: the call was cancelled, or writing the reply failed because the
-         * connection is gone (Ktor's channel write exceptions, a broken pipe, a reset connection).
+         * connection is gone (Ktor's channel write exceptions; a broken pipe or a reset connection is
+         * core's to know).
          */
-        private fun wentAway(e: Throwable): Boolean =
-            generateSequence(e) { it.cause?.takeIf { cause -> cause !== it } }.take(MAX_CAUSES).any { cause ->
-                cause is CancellationException ||
-                    cause is ClosedByteChannelException ||
-                    // By name, so this module needs no dependency on the jar that holds it.
-                    cause.javaClass.name == CHANNEL_WRITE_EXCEPTION ||
-                    (cause is IOException && GONE.any { it in cause.message.orEmpty() })
-            }
+        private fun wentAway(cause: Throwable): Boolean =
+            cause is CancellationException ||
+                cause is ClosedByteChannelException ||
+                // By name, so this module needs no dependency on the jar that holds it.
+                cause.javaClass.name == CHANNEL_WRITE_EXCEPTION
 
         /** By name, so an app without Ktor's WebSockets never loads [ServerSockets]. */
         const val WEB_SOCKET_UPGRADE: String = "io.ktor.server.websocket.WebSocketUpgrade"

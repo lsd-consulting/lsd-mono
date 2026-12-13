@@ -375,6 +375,21 @@ class AppModeServerTest {
     }
 
     @Test
+    fun `a plain 500 reply is an error scenario that names the status the app replied`() {
+        appOn()
+        testApplication {
+            shop { get("/broken") { call.respond(HttpStatusCode.InternalServerError) } }
+            assertEquals(HttpStatusCode.InternalServerError, client.get("/broken").status)
+        }
+
+        val report = finish()
+        val drawn = report.scenario("GET /broken")
+        assertEquals("error", drawn.status, drawn.json)
+        assertEquals("Server error", drawn.error?.string("headline"), drawn.json)
+        assertEquals("The app replied 500 Internal Server Error", drawn.error?.string("message"), drawn.json)
+    }
+
+    @Test
     fun `a 4xx reply is a success, as the app did what it was asked`() {
         appOn()
         testApplication {

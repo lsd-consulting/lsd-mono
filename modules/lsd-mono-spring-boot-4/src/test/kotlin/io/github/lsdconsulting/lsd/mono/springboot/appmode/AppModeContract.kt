@@ -274,7 +274,12 @@ abstract class AppModeContract {
         run.awaitFrames("scenario.end", 1)
 
         val report = run.finish()
-        assertEquals("warn", report.scenario("GET /forever").status, report.text)
+        val drawn = report.scenario("GET /forever")
+        assertEquals("warn", drawn.status, report.text)
+        // On WebFlux the reply is cut short without the exchange being cancelled, which is drawn as a cut reply;
+        // on servlet the failed send is the caller going away.
+        val why = if (webType == WebApplicationType.REACTIVE) "The reply was cut short before its end." else "The caller went away before the app replied."
+        assertEquals(why, drawn.description, drawn.json)
         assertTrue(report.scenarios.none { it.status == "error" }, report.text)
     }
 
@@ -301,6 +306,7 @@ abstract class AppModeContract {
         val error = report.scenario("GET /status/500")
         assertEquals("error", error.status, error.json)
         assertEquals("Server error", error.error?.string("headline"), error.json)
+        assertEquals("The app replied 500 Internal Server Error", error.error?.string("message"), error.json)
         assertEquals("success", report.scenario("GET /status/499").status, report.text)
     }
 
