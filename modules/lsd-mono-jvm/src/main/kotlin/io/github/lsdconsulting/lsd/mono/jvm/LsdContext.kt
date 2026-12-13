@@ -2,11 +2,9 @@ package io.github.lsdconsulting.lsd.mono.jvm
 
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Message
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Participant
-import io.github.lsdconsulting.lsd.mono.jvm.domain.Scenario
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ScenarioError
 import io.github.lsdconsulting.lsd.mono.jvm.domain.SequenceEvent
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Status
-import io.github.lsdconsulting.lsd.mono.jvm.domain.orderAndAnalyse
 import io.github.lsdconsulting.lsd.mono.jvm.live.LiveCapture
 import io.github.lsdconsulting.lsd.mono.jvm.live.LiveFrames
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
@@ -20,8 +18,6 @@ import java.net.URI
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.Callable
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicLong
 import java.util.function.Consumer
 
 /**
@@ -60,12 +56,9 @@ import java.util.function.Consumer
  *
  * **Deferred:** legacy include-files.
  */
-public class LsdContext internal constructor(listeners: List<ScenarioListener>, private val sink: ReportSink) :
+public class LsdContext internal constructor(scenarioListeners: List<ScenarioListener>, sink: ReportSink) :
     Capturer(),
     InteractionSink {
-        /** The listeners it was given, as they were then: a later change to the caller's list does not reach it. */
-        private val listeners: List<ScenarioListener> = listeners.toList()
-
         /** A context wired as the JVM's one is: LSD Studio's live capture listening, and the HTML report as the sink. */
         internal constructor() : this(Late())
 
@@ -107,51 +100,59 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
         internal val outputDirectory: File
             get() = File(LsdProperties.outputDirectory())
 
-        /** Guards report-level state: participants, scenarios and [reports]. Reentrant, as `synchronized` is. */
-        private val lock = Any()
-        private val reports = CompletedReports(lock, limit = { key -> if (key == AppMode.REPORT_KEY) appMaxScenarios else Int.MAX_VALUE })
+        // The collaborators below share report-level state, and all of it is guarded by [lock]. They are
+        // made in the order they need each other; none of them knows this context, only what it is given.
+
+        /** Guards report-level state: participants, scenarios and completed reports. Reentrant, as `synchronized` is. */
+        private val lock = ReportLock()
+        private val guard = CaptureGuard()
+        private val listeners = ScenarioListeners(scenarioListeners, guard)
 
         /** App mode: whether it is on, and what is particular to its one report. */
         private val app = AppMode()
-        internal val idle = IdleCaptures(this, app, lock, notify = { notifyLock() })
+        private val reports = CompletedReports(lock, limit = { key -> if (key == AppMode.REPORT_KEY) app.maxScenarios else Int.MAX_VALUE })
+        private val participants = ScenarioParticipants(lock, isDefault = { scenarios.isDefault(it) })
+        private val scenarios =
+            ScenarioRegistry(lock) { key, reportKey, sequence, background -> LsdScenario(this, key, reportKey, sequence, background) }
+        private val lifecycle = ScenarioLifecycle(lock, scenarios, reports, participants, listeners, timingConfig)
+        private val assembler =
+            ReportAssembler(
+                lock,
+                scenarios,
+                reports,
+                lifecycle,
+                app,
+                listeners,
+                sink,
+                ReportJsonMapper { idGenerator.next() },
+                outputDirectory = { outputDirectory.toPath() },
+            )
+        private val appRun = AppRun(app, lock, scenarios, lifecycle, assembler, listeners, guard)
+        private val binder = EventBinder { idGenerator }
+        private val openReport = ThreadLocal<LsdReport>()
+
+        /** App mode's background scenarios (see [IdleCaptures]). */
+        internal val idle: IdleCaptures get() = appRun.idle
 
         /** Whether the JVM's shutdown hook is registered for live capture or an app mode report, for tests. */
-        internal val exitHookRegistered: Boolean get() = listeners.any { it.exitHookRegistered }
+        internal val exitHookRegistered: Boolean get() = listeners.exitHookRegistered
 
         /** How many scenarios an app mode report keeps; tests lower it. */
-        @Volatile
-        internal var appMaxScenarios: Int = AppMode.DEFAULT_MAX_SCENARIOS
+        internal var appMaxScenarios: Int
+            get() = app.maxScenarios
+            set(value) {
+                app.maxScenarios = value
+            }
 
         /** How long the app report waits at exit for captures still being added to a background scenario. */
-        @Volatile
-        internal var idleExitWaitMillis: Long = IdleCaptures.EXIT_WAIT_MILLIS
-
-        /** Shared by the context's participant registries, so their participants keep registration order. */
-        private val participantOrder = AtomicLong()
-
-        /** Declared outside any scenario: every scenario sees these. */
-        private val participants = ParticipantRegistry(participantOrder)
-        private val jsonMapper = ReportJsonMapper { idGenerator.next() }
+        internal var idleExitWaitMillis: Long
+            get() = appRun.idleExitWaitMillis
+            set(value) {
+                appRun.idleExitWaitMillis = value
+            }
 
         /** Whether the app run has a report open, which keeps the JVM's shutdown hook. */
-        internal val appReportOpen: Boolean get() = app.reportOpen
-
-        /** Tells every listener, each on its own: one that throws is warned about once and does not stop the others or the capture. */
-        private fun broadcast(event: (ScenarioListener) -> Unit) {
-            for (listener in listeners) {
-                // Named per listener class, so one failing listener's warning does not hide another's first failure.
-                val name = listener.javaClass.let { it.simpleName.ifEmpty { it.name } }
-                guarded("listener $name", {}) { event(listener) }
-            }
-        }
-
-        private val scenarios = ScenarioRegistry(this, lock)
-        private val binder = EventBinder { idGenerator }
-
-        /** The kinds of capture that have failed, so each is warned about once ([guarded]). */
-        private val droppedKinds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap
-            .newKeySet()
-        private val openReport = ThreadLocal<LsdReport>()
+        internal val appReportOpen: Boolean get() = appRun.reportOpen
 
         private val defaultScenario get() = scenarios.defaultScenario
 
@@ -172,8 +173,7 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
         /** [addParticipants] for a list. */
         public fun addParticipants(additional: List<Participant>) {
             // Where captures go, but declaring a participant is not a capture: it begins no background scenario.
-            val scenario = scenarios.target()
-            synchronized(lock) { registryOf(scenario).declare(additional) }
+            participants.declare(scenarios.target(), additional)
         }
 
         /**
@@ -190,7 +190,7 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
             reportKey: String? = null,
             key: String = UUID.randomUUID().toString(),
             bindCurrentThread: Boolean = true,
-        ): LsdScenario = scenarios.begin(reportKey, key, bindCurrentThread).also { broadcast { it.begun(reportKey) } }
+        ): LsdScenario = lifecycle.begin(reportKey, key, bindCurrentThread)
 
         /**
          * Begin a scenario for one unit of work in a running application (a request, say), or
@@ -205,92 +205,14 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
          * [Status.WARN]. It keeps only the last 500 scenarios, and says so when it drops older ones.
          */
         @InternalLsdApi
-        public fun beginAppScenario(title: String): LsdScenario? {
-            if (!app.active()) return null
-            return guarded("app scenario", { null }) {
-                // Registered before the closing check. If the run starts closing in between, the exit report leaves this
-                // scenario out (it has no app title yet) and it is discarded unopened just below.
-                val scenario = scenarios.begin(AppMode.REPORT_KEY, UUID.randomUUID().toString(), bindCurrentThread = false)
-                if (!app.begun(scenario, title)) {
-                    discardUnopened(scenario)
-                    return@guarded null
-                }
-                val report = app.reportTitle()
-                app.announce(report, LsdProperties.studioUrl())
-                reportTitle(AppMode.REPORT_KEY, report)
-                streamLive(scenario, title)
-                scenario
-            }
-        }
-
-        /**
-         * A background scenario for the idle captures (see [IdleCaptures]): an app scenario, admitted
-         * and streamed under [IdleCaptures.TITLE], or null when the run is closing.
-         */
-        internal fun beginIdleScenario(key: String): LsdScenario? =
-            guarded("background scenario", { null }) {
-                val scenario = scenarios.begin(AppMode.REPORT_KEY, key, bindCurrentThread = false)
-                if (!app.begun(scenario, IdleCaptures.TITLE)) {
-                    discardUnopened(scenario)
-                    return@guarded null
-                }
-                val report = app.reportTitle()
-                app.announce(report, LsdProperties.studioUrl())
-                broadcast { it.title(AppMode.REPORT_KEY, report) }
-                streamLive(scenario, IdleCaptures.TITLE)
-                scenario
-            }
-
-        /** Takes away a scenario that [beginAppScenario] registered but the closing run refused. It never reached LSD Studio. */
-        private fun discardUnopened(scenario: LsdScenario) {
-            if (scenarios.remove(scenario)) scenario.close()
-            scenarios.forget(scenario)
-        }
+        public fun beginAppScenario(title: String): LsdScenario? = appRun.begin(title)
 
         /**
          * Writes the app mode report, as the JVM's shutdown hook does at exit (see [beginAppScenario]);
          * a no-op when nothing was captured or it was written already. From here on [beginAppScenario]
          * returns null, until [clear]. For tests (see the test fixture `AppRuns`).
          */
-        internal fun finishAppReport() {
-            if (!app.startClosing()) return
-            try {
-                idle.finish()
-                // A background scenario with an adder is kept open for it, and completed once it is done.
-                synchronized(lock) {
-                    val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(idleExitWaitMillis)
-                    while (idle.hasAdders()) {
-                        val left = deadline - System.nanoTime()
-                        if (left <= 0) {
-                            // An adder that does not return must not keep the JVM from exiting.
-                            CaptureLog.idleExitWaitExpired(idleExitWaitMillis)
-                            break
-                        }
-                        waitLock(left)
-                    }
-                    idle.completeSealed()
-                }
-                // A scenario that was registered but not yet admitted by app.begun (it raced the exit) is not the run's:
-                // it is left out, and its begin discards it.
-                val written =
-                    writeReport(
-                        app.reportTitle(),
-                        AppMode.REPORT_KEY,
-                        KnownReportSource.API,
-                        stillRunningTitle = app::titleOf,
-                        stillRunningInclude = { app.titleOf(it) != null },
-                    )
-                if (written != null) {
-                    createIndex()
-                } else {
-                    // Nothing to write, but the run's Studio stream is finished all the same.
-                    broadcast { it.written(AppMode.REPORT_KEY) }
-                }
-            } finally {
-                app.written()
-                broadcast { it.syncExitHook() }
-            }
-        }
+        internal fun finishAppReport(): Unit = appRun.finish()
 
         /**
          * The title [reportKey]'s report will be written with, given before its first scenario
@@ -301,7 +223,7 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
             reportKey: String?,
             title: String,
         ) {
-            broadcast { it.title(reportKey, title) }
+            listeners.broadcast { it.title(reportKey, title) }
         }
 
         /**
@@ -312,26 +234,7 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
         public fun scenarioTitle(
             scenario: LsdScenario,
             title: String,
-        ): Unit = streamLive(scenario, title)
-
-        private fun streamLive(
-            scenario: LsdScenario,
-            title: String,
-        ) {
-            if (scenario === defaultScenario || !scenario.isActive) return
-            broadcast { it.started(scenario.reportKey, scenario, title) { titled -> soFar(scenario, titled) } }
-        }
-
-        /** [scenario] as its report would have it if it completed now, titled [title]; null once it has. */
-        private fun soFar(
-            scenario: LsdScenario,
-            title: String,
-        ): Scenario? {
-            val captured = scenario.captured() ?: return null
-            val (events, timing) = orderAndAnalyse(captured, timingConfig.effectiveOrderByStartedAt())
-            val participants = synchronized(lock) { registryOf(scenario).usedBy(events, sharedWith(scenario)) }
-            return Scenario(title = title, participants = participants, events = events, timing = timing)
-        }
+        ): Unit = lifecycle.stream(scenario, title)
 
         /**
          * The scenario the calling thread is bound to, if it is still running. That is the one
@@ -415,7 +318,7 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
             block: LsdScenario.() -> T,
         ): T {
             val scenario = beginScenario(reportKey ?: openReport.get()?.key, bindCurrentThread = false)
-            streamLive(scenario, title)
+            lifecycle.stream(scenario, title)
             return scenario.bind().use {
                 val result =
                     try {
@@ -473,7 +376,7 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
             title: String,
             block: LsdReport.() -> Unit,
         ): ReportFiles {
-            val report = LsdReport(this, title, reports.open(title))
+            val report = LsdReport(this, title, assembler.open(title))
             val previous = openReport.get()
             openReport.set(report)
             val failure =
@@ -493,7 +396,7 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
                     failure.addSuppressed(e)
                     null
                 } finally {
-                    reports.close(report.key)
+                    assembler.close(report.key)
                 }
             if (failure != null) throw failure
             return checkNotNull(path)
@@ -517,7 +420,7 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
             error: ScenarioError? = null,
         ) {
             // Not a capture: with nothing running this completes the default scenario, not a background one.
-            complete(scenarios.target(), title, description, status, error)
+            lifecycle.complete(scenarios.target(), title, description, status, error)
         }
 
         /**
@@ -528,14 +431,21 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
          * @return the files written; open [ReportFiles.diagramHtml].
          */
         @JvmOverloads
-        public fun completeReport(title: String, reportKey: String? = null): ReportFiles = checkNotNull(writeReport(title, reportKey, KnownReportSource.API))
+        public fun completeReport(
+            title: String,
+            reportKey: String? = null,
+        ): ReportFiles = checkNotNull(assembler.write(title, reportKey, KnownReportSource.API))
 
         /**
          * [completeReport] for a test integration: [source] (`junit` or `cucumber`) is recorded in the
          * report's options, and the usage ping counts it once when the report is opened.
          */
         @InternalLsdApi
-        public fun completeReport(title: String, reportKey: String?, source: String): ReportFiles = checkNotNull(writeReport(title, reportKey, source, title))
+        public fun completeReport(
+            title: String,
+            reportKey: String?,
+            source: String,
+        ): ReportFiles = checkNotNull(assembler.write(title, reportKey, source, title))
 
         /**
          * [completeReport] for a test integration whose file names come from [fileTitle] rather than
@@ -547,46 +457,13 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
             reportKey: String?,
             source: String,
             fileTitle: String,
-        ): ReportFiles = checkNotNull(writeReport(title, reportKey, source, fileTitle))
-
-        private fun writeReport(
-            title: String,
-            reportKey: String?,
-            source: String,
-            fileTitle: String = title,
-            stillRunningTitle: (LsdScenario) -> String? = { null },
-            stillRunningInclude: (LsdScenario) -> Boolean = { true },
-        ): ReportFiles? {
-            completeStillRunning(title, reportKey, stillRunningTitle, stillRunningInclude)
-            val taken =
-                synchronized(lock) {
-                    awaitCompletionsLocked(reportKey)
-                    // Writing a report has always dropped captures that no scenario was completed for.
-                    // Keep that when nothing is running, but say so.
-                    if (reportKey == null || scenarios.isEmpty()) dropStrayCaptures(title)
-                    // An app run whose scenarios were all discarded, or forgotten by clear(), has nothing to write.
-                    if (reportKey == AppMode.REPORT_KEY && !reports.has(reportKey)) return null
-                    val droppedCount = reports.takeDropped(reportKey)
-                    val kept = reports.take(reportKey)
-                    if (droppedCount.total > 0 &&
-                        reportKey == AppMode.REPORT_KEY
-                    )
-                        listOf(app.droppedNote(droppedCount.total, appMaxScenarios, droppedCount.background)) + kept
-                    else
-                        kept
-                }
-            val report = jsonMapper.toReportJson(title, taken, source)
-            val written = sink.writeReport(report = report, outputDir = outputDirectory.toPath(), reportKey = reportKey, fileTitle = fileTitle)
-            reports.written(written)
-            broadcast { it.written(reportKey) }
-            return ReportFiles(diagramHtml = written.diagramHtml, reportJson = written.reportJson)
-        }
+        ): ReportFiles = checkNotNull(assembler.write(title, reportKey, source, fileTitle))
 
         /**
          * Write `index.html` listing every report in the output directory, including
          * reports written by other test JVMs (Gradle forks) or modules sharing it.
          */
-        public fun createIndex(): Path = sink.writeIndex(outputDirectory.toPath(), reports.writtenSoFar())
+        public fun createIndex(): Path = assembler.createIndex()
 
         /**
          * Forget everything: participants, running and completed scenarios, the default scenario's
@@ -603,12 +480,13 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
                 reports.clear()
                 participants.clear()
                 scenarios.clear()
-                notifyLock()
+                lock.signal()
             }
             // The app run is forgotten too: a new one can begin, and the shutdown hook goes unless a stream still needs it.
-            app.reset()
-            idle.reset()
-            broadcast { it.syncExitHook() }
+            // Known window, older than the split: between releasing the lock and this reset, a background capture can begin
+            // a background scenario of the old run, which the reset then forgets. Harmless, as clear() is for tests only.
+            appRun.reset()
+            listeners.broadcast { it.syncExitHook() }
             scenarios.unbindCurrentThread()
         }
 
@@ -662,36 +540,28 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
             events: List<SequenceEvent>,
             dataCopied: Boolean,
         ): Boolean {
-            val resolve = { ref: String -> resolve(scenario, ref) }
+            val resolve = { ref: String -> participants.resolve(scenario, ref) }
             val bound = events.map { binder.bind(if (dataCopied) it else copyData(it), resolve) }
             val added = scenario.addEvents(bound)
-            if (added) broadcast { it.captured(scenario) } else CaptureLog.late(scenario, if (bound.size == 1) "event" else "batch of ${bound.size} events")
+            if (added) {
+                listeners.broadcast { it.captured(scenario) }
+            } else {
+                val what = if (bound.size == 1) "event" else "batch of ${bound.size} events"
+                CaptureLog.late(scenario, what)
+            }
             return added
         }
 
         /**
-         * Run [block], a capture an interceptor may make from inside the application under test.
-         * If it fails, log and return [fallback] instead of throwing into the application: the
-         * diagram is short of what failed, the request still succeeds (#49). The first failure
-         * of each [kind] is a WARNING with its stack trace, later ones DEBUG. A
-         * [VirtualMachineError] (out of memory, stack overflow) still propagates.
-         *
-         * Not used for the test DSL ([CaptureBlock] misuse, a note over nobody, scenario lifecycle),
-         * where a mistake is in the test itself and should fail it.
+         * Run [block], a capture an interceptor may make from inside the application under test, so
+         * a failure in it is logged and [fallback] returned rather than thrown into the application (#49).
+         * See [CaptureGuard.guarded].
          */
         internal fun <T> guarded(
             kind: String,
             fallback: () -> T,
             block: () -> T,
-        ): T =
-            try {
-                block()
-            } catch (e: VirtualMachineError) {
-                throw e
-            } catch (e: Throwable) {
-                CaptureLog.dropped(kind, e, first = droppedKinds.add(kind))
-                fallback()
-            }
+        ): T = guard.guarded(kind, fallback, block)
 
         /** Copy a message's data now, so later changes by the caller do not reach the report (#27). */
         internal fun copyData(event: SequenceEvent): SequenceEvent =
@@ -705,113 +575,18 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
             description: String?,
             status: Status,
             error: ScenarioError?,
-        ) {
-            val (facts, captured) =
-                if (scenario === defaultScenario) {
-                    defaultScenario.drain()
-                } else {
-                    // Leave the running set and enter the in-flight set under the same lock as
-                    // reports.add / reports.take, so a concurrent completeReport cannot miss it.
-                    synchronized(lock) {
-                        if (!scenarios.remove(scenario)) return
-                        scenarios.startCompleting(scenario)
-                    }
-                    scenario.close()
-                }
-            scenarios.forget(scenario)
-            CaptureLog.unreplied(title, scenario.abandonCalls())
-            val (events, timing) = orderAndAnalyse(captured, timingConfig.effectiveOrderByStartedAt())
-            val stored =
-                synchronized(lock) {
-                    val stored =
-                        Scenario(
-                            title = title,
-                            description = description.orEmpty(),
-                            status = status,
-                            facts = facts,
-                            participants = registryOf(scenario).usedBy(events, sharedWith(scenario)),
-                            events = events,
-                            error = error,
-                            timing = timing,
-                        )
-                    val order = if (scenario === defaultScenario) scenarios.nextOrder() else scenario.sequence
-                    reports.add(scenario.reportKey, order, stored, background = idle.owns(scenario))
-                    if (scenario !== defaultScenario) {
-                        scenarios.finishCompleting(scenario)
-                        notifyLock()
-                    }
-                    stored
-                }
-            broadcast { it.completed(scenario.reportKey, stored, scenario) }
+        ): Unit = lifecycle.complete(scenario, title, description, status, error)
+
+        internal fun discard(scenario: LsdScenario): Unit = lifecycle.discard(scenario)
+
+        /** See [ScenarioLifecycle.afterLeavingRunning]. */
+        internal fun afterLeavingRunning(hook: () -> Unit) {
+            lifecycle.afterLeavingRunning = hook
         }
 
-        internal fun discard(scenario: LsdScenario) {
-            scenario.abandonCalls()
-            if (scenario === defaultScenario) {
-                defaultScenario.drain()
-                return
-            }
-            if (scenarios.remove(scenario)) scenario.close()
-            scenarios.forget(scenario)
-            broadcast { it.discarded(scenario) }
-        }
-
-        /**
-         * Scenarios for this report that are still running are completed now, as [Status.WARN] with
-         * [NOT_COMPLETED_NOTE] as their description, so they appear in the report and stop attracting
-         * captures. A scenario completed concurrently by its test keeps that completion.
-         */
-        private fun completeStillRunning(
-            title: String,
-            reportKey: String?,
-            titleOf: (LsdScenario) -> String? = { null },
-            include: (LsdScenario) -> Boolean = { true },
-        ) {
-            val running = scenarios.running(reportKey).filter(include)
-            if (running.isEmpty()) return
-            CaptureLog.stillRunning(title, running)
-            running.forEach { complete(it, titleOf(it) ?: it.key, NOT_COMPLETED_NOTE, Status.WARN, null) }
-        }
-
-        /**
-         * A scenario that has left the running set but is still being analysed is invisible to
-         * [completeStillRunning] and not yet in [reports]. Call with [lock] held: [waitLock]
-         * releases it while [orderAndAnalyse] runs on the completing thread.
-         */
-        private fun awaitCompletionsLocked(reportKey: String?) {
-            while (scenarios.isCompleting(reportKey)) {
-                waitLock()
-            }
-        }
-
-        @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
-        private fun monitor(): java.lang.Object = lock as java.lang.Object
-
-        private fun notifyLock() = monitor().notifyAll()
-
-        /** [waitLock], but for at most [nanos] nanoseconds. */
-        private fun waitLock(nanos: Long) {
-            try {
-                monitor().wait(nanos / 1_000_000, (nanos % 1_000_000).toInt())
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw IllegalStateException("Interrupted while waiting for captures to a background scenario", e)
-            }
-        }
-
-        private fun waitLock() {
-            try {
-                monitor().wait()
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw IllegalStateException("Interrupted while waiting for in-flight scenario completions", e)
-            }
-        }
-
-        private fun dropStrayCaptures(report: String) {
-            defaultScenario.abandonCalls()
-            val (facts, events) = defaultScenario.drain()
-            if (facts.isNotEmpty() || events.isNotEmpty()) CaptureLog.strayCaptures(report, events.size, facts.size)
+        /** Waits for the scenarios of [reportKey] that are being completed, as writing its report does. For tests. */
+        internal fun awaitCompletions(reportKey: String?) {
+            synchronized(lock) { lifecycle.awaitCompletionsLocked(reportKey) }
         }
 
         /** Where an unscoped call goes: the bound scenario, the only running one, or the default. */
@@ -823,18 +598,7 @@ public class LsdContext internal constructor(listeners: List<ScenarioListener>, 
             return target
         }
 
-        private fun resolve(
-            scenario: LsdScenario,
-            ref: String,
-        ): Participant = synchronized(lock) { registryOf(scenario).resolve(ref, sharedWith(scenario)) }
-
-        internal fun newParticipantRegistry(): ParticipantRegistry = ParticipantRegistry(participantOrder)
-
-        /** The default scenario uses the context's own registry; a scenario its own. */
-        private fun registryOf(scenario: LsdScenario): ParticipantRegistry =
-            if (scenario === defaultScenario) participants else scenario.participants
-
-        private fun sharedWith(scenario: LsdScenario): ParticipantRegistry? = if (scenario === defaultScenario) null else participants
+        internal fun newParticipantRegistry(): ParticipantRegistry = participants.newRegistry()
 
         /** Holds [instance]. */
         public companion object {

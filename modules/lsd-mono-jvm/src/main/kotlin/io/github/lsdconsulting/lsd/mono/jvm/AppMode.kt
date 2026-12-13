@@ -29,6 +29,10 @@ internal class AppMode(
     private val announced = AtomicBoolean()
     private val titles: MutableMap<LsdScenario, String> = Collections.synchronizedMap(WeakHashMap())
 
+    /** How many scenarios the report keeps; tests lower it. */
+    @Volatile
+    var maxScenarios: Int = DEFAULT_MAX_SCENARIOS
+
     /** Guards [open], [closing] and [reportTitle]. */
     private val lock = Any()
     private var open = false

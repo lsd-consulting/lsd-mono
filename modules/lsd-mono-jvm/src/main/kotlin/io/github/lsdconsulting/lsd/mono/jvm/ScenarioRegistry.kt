@@ -10,8 +10,9 @@ import java.util.concurrent.atomic.AtomicLong
  * of the context's report state.
  */
 internal class ScenarioRegistry(
-    private val context: LsdContext,
     private val lock: Any,
+    /** Makes the scenarios registered here: the context's own, so this class does not depend on it. */
+    private val newScenario: ScenarioFactory,
 ) {
     private val sequence = AtomicLong()
     private val active = ConcurrentHashMap<String, LsdScenario>()
@@ -19,7 +20,7 @@ internal class ScenarioRegistry(
     private val bound = ThreadBindings()
 
     /** Unbound captures with no scenario running. Completed by `completeScenario`, as before. */
-    val defaultScenario = LsdScenario(context, key = "", reportKey = null, sequence = 0)
+    val defaultScenario = newScenario.create(key = "", reportKey = null, sequence = 0, background = false)
 
     @Volatile
     private var warnedAmbiguous = false
@@ -28,8 +29,9 @@ internal class ScenarioRegistry(
         reportKey: String?,
         key: String,
         bindCurrentThread: Boolean,
+        background: Boolean = false,
     ): LsdScenario {
-        val scenario = LsdScenario(context, key, reportKey, sequence.incrementAndGet())
+        val scenario = newScenario.create(key, reportKey, sequence.incrementAndGet(), background)
         synchronized(lock) {
             check(!active.containsKey(key)) { "A scenario with key '$key' is already running" }
             // Not into an app mode request: what was captured while the app was idle (a scheduled job)
@@ -112,4 +114,14 @@ internal class ScenarioRegistry(
 
     /** Unbind the calling thread. */
     fun unbindCurrentThread() = bound.remove()
+}
+
+/** Makes a scenario for [ScenarioRegistry]: [LsdScenario]'s constructor, with its context bound. */
+internal fun interface ScenarioFactory {
+    fun create(
+        key: String,
+        reportKey: String?,
+        sequence: Long,
+        background: Boolean,
+    ): LsdScenario
 }

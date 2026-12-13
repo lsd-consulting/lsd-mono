@@ -1,8 +1,5 @@
 package io.github.lsdconsulting.lsd.mono.jvm
 
-import io.github.lsdconsulting.lsd.mono.jvm.domain.Status
-import java.util.UUID
-
 /**
  * Where a capture made through the direct API goes in app mode when it belongs to no scenario: a
  * scheduled job, startup work, a plain thread, between requests (#225 follow-up). Such captures used
@@ -36,12 +33,28 @@ import java.util.UUID
  * it is one of app mode's scenarios, which [ScenarioRegistry] does not count for that.
  */
 internal class IdleCaptures(
-    private val context: LsdContext,
     private val app: AppMode,
     private val lock: Any,
-    /** Called with [lock] held when a background scenario has no adder any more. */
-    private val notify: () -> Unit = {},
+    private val host: Host,
 ) {
+    /**
+     * What background scenarios need of the run that holds them: a narrow view, so this class does not
+     * depend on [LsdContext] (see [AppRun]).
+     */
+    interface Host {
+        /** A new background scenario, begun and admitted into the run; null when the run is closing. */
+        fun begin(): LsdScenario?
+
+        /** Whether [scenario] is still running. */
+        fun isActive(scenario: LsdScenario): Boolean
+
+        /** Complete [scenario] under [TITLE] as a success. */
+        fun complete(scenario: LsdScenario)
+
+        /** Called with [lock] held when a background scenario has no adder any more. */
+        fun released()
+    }
+
     private var current: LsdScenario? = null
     private var captures = 0
 
@@ -60,7 +73,7 @@ internal class IdleCaptures(
     fun target(): LsdScenario? =
         synchronized(lock) {
             if (!app.active() || exiting) return null
-            val filling = current?.takeIf { context.isActive(it) && it !in sealed }
+            val filling = current?.takeIf { host.isActive(it) && it !in sealed }
             val scenario = if (filling == null || captures >= MAX_CAPTURES) next(filling) ?: return null else filling
             captures++
             scenario
@@ -68,15 +81,18 @@ internal class IdleCaptures(
 
     /** A fresh background scenario, and [full] sealed; null if the run is closing. */
     private fun next(full: LsdScenario?): LsdScenario? {
-        val scenario = context.beginIdleScenario("$KEY_PREFIX${UUID.randomUUID()}") ?: return null
+        val scenario = host.begin() ?: return null
         current = scenario
         captures = 0
         full?.let(::seal)
         return scenario
     }
 
-    /** Whether [scenario] is a background scenario, whose adds go through [adding]. */
-    fun owns(scenario: LsdScenario): Boolean = scenario.key.startsWith(KEY_PREFIX)
+    /**
+     * Whether [scenario] is a background scenario, whose adds go through [adding]. Told by the flag it was
+     * begun with, not by its key, so a scenario whose key merely looks like one is not taken for one.
+     */
+    fun owns(scenario: LsdScenario): Boolean = scenario.background
 
     /**
      * Runs [add] with the scenario a capture for background scenario [scenario] belongs in, and
@@ -90,7 +106,7 @@ internal class IdleCaptures(
     ): Boolean {
         val into =
             synchronized(lock) {
-                val gone = scenario in sealed || !context.isActive(scenario)
+                val gone = scenario in sealed || !host.isActive(scenario)
                 // Sealed or complete: the scenario now filling. At exit there is none, and the capture
                 // stays in [scenario], which is kept open until its adders are done.
                 val filling = if (gone && !exiting) target()?.takeIf { it !== scenario } else null
@@ -108,14 +124,14 @@ internal class IdleCaptures(
         if (left > 0) return
         adders.remove(scenario)
         if (!exiting && sealed.remove(scenario)) complete(scenario)
-        notify()
+        host.released()
     }
 
     private fun seal(full: LsdScenario) {
         if (adders.containsKey(full)) sealed.add(full) else complete(full)
     }
 
-    private fun complete(scenario: LsdScenario) = context.complete(scenario, TITLE, null, Status.SUCCESS, null)
+    private fun complete(scenario: LsdScenario) = host.complete(scenario)
 
     /**
      * The app report is about to be written: no new background scenario from now on, and those that
@@ -125,7 +141,7 @@ internal class IdleCaptures(
     fun finish() {
         synchronized(lock) {
             exiting = true
-            val filling = current?.takeIf { context.isActive(it) }?.takeIf { it !in sealed }
+            val filling = current?.takeIf { host.isActive(it) }?.takeIf { it !in sealed }
             current = null
             filling?.let(::seal)
             // A sealed scenario with no adder was completed when it was sealed; one with adders is
@@ -138,7 +154,7 @@ internal class IdleCaptures(
     }
 
     /** Whether a background scenario still has an adder, which may be about to add to it. */
-    fun hasAdders(): Boolean = synchronized(lock) { adders.keys.any { it in sealed || (owns(it) && context.isActive(it)) } }
+    fun hasAdders(): Boolean = synchronized(lock) { adders.keys.any { it in sealed || (owns(it) && host.isActive(it)) } }
 
     /** Complete the background scenarios that were waiting for their adders, which are done now. */
     fun completeSealed() {
@@ -169,6 +185,7 @@ internal class IdleCaptures(
         /** How long the app report waits at exit for captures still being added to a background scenario. */
         const val EXIT_WAIT_MILLIS = 5_000L
 
-        private const val KEY_PREFIX = "lsd-app-mode-background-"
+        /** How a background scenario's key begins, for logs; [owns] goes by [LsdScenario.background]. */
+        const val KEY_PREFIX = "lsd-app-mode-background-"
     }
 }
