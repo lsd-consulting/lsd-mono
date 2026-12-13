@@ -310,6 +310,7 @@ public class LsdContext internal constructor(scenarioListeners: List<ScenarioLis
          * this thread, or else the default report.
          * @return what [block] returned.
          */
+        @OptIn(InternalLsdApi::class)
         @JvmSynthetic
         public fun <T> scenario(
             title: String,
@@ -324,13 +325,24 @@ public class LsdContext internal constructor(scenarioListeners: List<ScenarioLis
                     try {
                         scenario.block()
                     } catch (e: Throwable) {
-                        scenario.complete(title, description, Status.ERROR, ScenarioError.of("Failed", e))
+                        scenario.complete(title, description, Status.ERROR, scenarioError("Failed", e))
                         throw e
                     }
                 scenario.complete(title, description)
                 result
             }
         }
+
+        /**
+         * The error for a scenario that failed with [cause], as the integrations make it: its stack trace is
+         * left out when `lsd.mono.hideStacktrace` ([LsdProperties.HIDE_STACKTRACE]) is true. For integrations;
+         * [ScenarioError.of] takes the setting as an argument and does not read the property.
+         */
+        @InternalLsdApi
+        public fun scenarioError(
+            headline: String,
+            cause: Throwable?,
+        ): ScenarioError = ScenarioError.of(headline, cause, LsdProperties.hideStacktrace())
 
         /** Java form of [scenario]: `lsd.scenario("Place an order", s -> s.addFact("orderId", "ord-1001"))`. */
         @JvmOverloads

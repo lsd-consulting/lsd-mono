@@ -120,19 +120,28 @@ class LsdPropertiesTest {
     }
 
     @Test
-    fun `a scenario error carries the cause's message and stack unless stack traces are hidden`() {
+    @OptIn(InternalLsdApi::class)
+    fun `the integrations' scenario error leaves the stack out when stack traces are hidden`() {
+        val lsd = LsdContext.instance
         System.clearProperty(LsdProperties.HIDE_STACKTRACE)
         val cause = IllegalStateException("boom")
-        val shown = ScenarioError.of("Failed", cause)
+        val shown = lsd.scenarioError("Failed", cause)
         assertEquals("Failed", shown.headline)
         assertEquals("boom", shown.message)
         assertEquals(cause.stackTraceToString(), shown.stack)
 
         System.setProperty(LsdProperties.HIDE_STACKTRACE, "true")
-        assertEquals(ScenarioError("Failed", "boom", ScenarioError.HIDDEN_STACK), ScenarioError.of("Failed", cause))
+        assertEquals(ScenarioError("Failed", "boom", ScenarioError.HIDDEN_STACK), lsd.scenarioError("Failed", cause))
 
         System.clearProperty(LsdProperties.HIDE_STACKTRACE)
-        assertEquals(ScenarioError("Test aborted", "", ScenarioError.HIDDEN_STACK), ScenarioError.of("Test aborted", null))
+        assertEquals(ScenarioError("Test aborted", "", ScenarioError.HIDDEN_STACK), lsd.scenarioError("Test aborted", null))
+    }
+
+    @Test
+    fun `a scenario error made by hand ignores the property`() {
+        System.setProperty(LsdProperties.HIDE_STACKTRACE, "true")
+        val cause = IllegalStateException("boom")
+        assertEquals(cause.stackTraceToString(), ScenarioError.of("Failed", cause, hideStacktrace = false).stack)
     }
 
     @Test

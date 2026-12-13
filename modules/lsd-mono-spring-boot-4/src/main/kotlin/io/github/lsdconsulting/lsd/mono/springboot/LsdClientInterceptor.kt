@@ -2,9 +2,9 @@ package io.github.lsdconsulting.lsd.mono.springboot
 
 import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
-import io.github.lsdconsulting.lsd.mono.jvm.Trace
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Trace
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpRequest

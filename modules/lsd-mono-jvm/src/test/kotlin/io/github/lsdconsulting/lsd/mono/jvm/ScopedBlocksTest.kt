@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.jvm
 
+import io.github.lsdconsulting.lsd.mono.jvm.domain.ScenarioError
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.jvm.testing.ReportJson
@@ -101,6 +102,23 @@ class ScopedBlocksTest {
         assertEquals("error", scenario.status, scenario.json)
         assertEquals("Failed", scenario.error?.get("headline"), scenario.json)
         assertEquals("out of stock", scenario.error?.get("message"), scenario.json)
+    }
+
+    @Test
+    fun `a throwing block leaves the stack out when stack traces are hidden`() {
+        System.setProperty(LsdProperties.HIDE_STACKTRACE, "true")
+        try {
+            assertThrows(IllegalStateException::class.java) {
+                lsd.scenario("Card declined") { throw IllegalStateException("out of stock") }
+            }
+        } finally {
+            System.clearProperty(LsdProperties.HIDE_STACKTRACE)
+        }
+
+        lsd.completeReport("Hidden")
+        val scenario = json("Hidden").scenario("Card declined")
+        assertEquals("error", scenario.status, scenario.json)
+        assertEquals(ScenarioError.HIDDEN_STACK, scenario.error?.get("stack"), scenario.json)
     }
 
     @Test

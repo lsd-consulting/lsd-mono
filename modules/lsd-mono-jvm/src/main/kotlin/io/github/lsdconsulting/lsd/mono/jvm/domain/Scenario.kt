@@ -1,8 +1,5 @@
 package io.github.lsdconsulting.lsd.mono.jvm.domain
 
-import io.github.lsdconsulting.lsd.mono.jvm.describe
-import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
-
 /**
  * Structured failure for a scenario. Rendered by report as text plus a dialog,
  * not as legacy `:target` overlay HTML inside [Scenario.description].
@@ -32,20 +29,25 @@ public class ScenarioError internal constructor(
 
         /**
          * The error for a scenario that failed with [cause]: its message and stack trace.
-         * The stack trace is replaced by a note when there is no cause or
-         * [LsdProperties.HIDE_STACKTRACE] is `true`.
+         * The stack trace is replaced by a note when there is no cause or [hideStacktrace] is true.
+         * The `lsd.mono.hideStacktrace` property is not read here: the integrations pass it in, so an
+         * error made by hand is always what it says.
          */
         @JvmStatic
-        public fun of(headline: String, cause: Throwable?): ScenarioError =
+        public fun of(
+            headline: String,
+            cause: Throwable?,
+            hideStacktrace: Boolean,
+        ): ScenarioError =
             ScenarioError(
                 headline = headline,
                 message = cause?.message.orEmpty(),
-                stack = if (cause == null || LsdProperties.hideStacktrace()) HIDDEN_STACK else cause.stackTraceToString(),
+                stack = if (cause == null || hideStacktrace) HIDDEN_STACK else cause.stackTraceToString(),
             )
 
         /**
          * The error with [headline], [message] and [stack] as given (null: no stack). [stack] has no
-         * default, so `of(headline, null)` still means the [Throwable] form.
+         * default, so a null third argument still means this form.
          */
         @JvmStatic
         public fun of(

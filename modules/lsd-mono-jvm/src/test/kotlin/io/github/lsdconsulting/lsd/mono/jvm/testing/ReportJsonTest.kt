@@ -1,7 +1,7 @@
 package io.github.lsdconsulting.lsd.mono.jvm.testing
 
 import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
-import io.github.lsdconsulting.lsd.mono.jvm.Timing
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Timing
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull

@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.jvm
 
+import io.github.lsdconsulting.lsd.mono.jvm.domain.ClockOrdering
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
 
 /**

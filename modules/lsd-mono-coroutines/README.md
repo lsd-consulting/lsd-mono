@@ -58,7 +58,7 @@ try {
     }
     scenario.complete("Place an order")
 } catch (e: Throwable) {
-    scenario.complete("Place an order", status = Status.ERROR, error = ScenarioError.of("Failed", e))
+    scenario.complete("Place an order", status = Status.ERROR, error = ScenarioError.of("Failed", e, hideStacktrace = false))
     throw e
 }
 lsd.completeReport("Orders", reportKey = "orders")

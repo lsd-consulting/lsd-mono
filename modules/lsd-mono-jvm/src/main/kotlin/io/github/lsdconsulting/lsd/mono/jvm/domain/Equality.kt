@@ -1,4 +1,4 @@
-package io.github.lsdconsulting.lsd.mono.jvm
+package io.github.lsdconsulting.lsd.mono.jvm.domain
 
 /*
  * The public value classes here (Interaction, Participant, ScenarioError) define equals, hashCode

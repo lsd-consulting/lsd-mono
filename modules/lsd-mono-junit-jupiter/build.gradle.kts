@@ -22,6 +22,13 @@ kover {
     }
 }
 
+// Reads its configuration through core's integration-only API.
+kotlin {
+    compilerOptions {
+        optIn.add("io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi")
+    }
+}
+
 description = "LSD Mono JUnit Jupiter 6 integration — extension for living sequence diagram reports"
 
 val readmeSourceSet = sourceSets.create("readme")

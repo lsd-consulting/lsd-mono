@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.lsdconsulting.lsd.mono.jvm.domain.ClockOrdering;
 import io.github.lsdconsulting.lsd.mono.jvm.domain.MessageType;
 import io.github.lsdconsulting.lsd.mono.jvm.domain.NoteSide;
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ParticipantType;
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ScenarioError;
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Status;
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Timing;
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig;
 import io.github.lsdconsulting.lsd.mono.jvm.testing.ReportJson;
 import io.github.lsdconsulting.lsd.mono.jvm.testing.ScenarioJson;
@@ -132,7 +134,7 @@ class JavaApiTest {
         shared.discard();
         scenario.note("note", "A");
         scenario.addFact("k", "v");
-        scenario.complete("Failed", "", Status.ERROR, ScenarioError.of("Failed", new IllegalStateException("boom")));
+        scenario.complete("Failed", "", Status.ERROR, ScenarioError.of("Failed", new IllegalStateException("boom"), false));
         assertEquals(LsdContext.class, LsdContext.getInstance().getClass());
         assertEquals("lsd-scenario", LsdHeaders.SCENARIO);
 

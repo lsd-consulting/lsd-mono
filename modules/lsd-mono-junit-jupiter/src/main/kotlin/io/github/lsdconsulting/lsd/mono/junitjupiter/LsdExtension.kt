@@ -53,7 +53,6 @@ public class LsdExtension : BeforeAllCallback, BeforeEachCallback, InvocationInt
         useConfigurationParameters(context)
     }
 
-    @OptIn(io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi::class)
     override fun beforeEach(context: ExtensionContext) {
         useConfigurationParameters(context)
         lsdContext.findScenario(context.uniqueId)?.discard()
@@ -70,7 +69,6 @@ public class LsdExtension : BeforeAllCallback, BeforeEachCallback, InvocationInt
      * Jupiter does not call [TestWatcher] for `@TestFactory` methods or their dynamic children.
      * Each child's executable runs here, so outcomes and captures belong to that child.
      */
-    @OptIn(io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi::class)
     override fun interceptDynamicTest(
         invocation: InvocationInterceptor.Invocation<Void?>,
         @Suppress("UNUSED_PARAMETER") invocationContext: DynamicTestInvocationContext,
@@ -86,10 +84,10 @@ public class LsdExtension : BeforeAllCallback, BeforeEachCallback, InvocationInt
             invocation.proceed()
             scenario.complete(title, "Test passed", Status.SUCCESS)
         } catch (e: TestAbortedException) {
-            scenario.complete(title, "Test aborted", Status.ABORTED, ScenarioError.of("Test aborted", e))
+            scenario.complete(title, "Test aborted", Status.ABORTED, LsdContext.instance.scenarioError("Test aborted", e))
             throw e
         } catch (e: Throwable) {
-            scenario.complete(title, "Test failed", Status.ERROR, ScenarioError.of("Failed", e))
+            scenario.complete(title, "Test failed", Status.ERROR, LsdContext.instance.scenarioError("Failed", e))
             throw e
         }
     }
@@ -108,11 +106,11 @@ public class LsdExtension : BeforeAllCallback, BeforeEachCallback, InvocationInt
     }
 
     override fun testAborted(context: ExtensionContext, cause: Throwable?) {
-        finish(context, "Test aborted", Status.ABORTED, ScenarioError.of("Test aborted", cause))
+        finish(context, "Test aborted", Status.ABORTED, LsdContext.instance.scenarioError("Test aborted", cause))
     }
 
     override fun testFailed(context: ExtensionContext, cause: Throwable?) {
-        finish(context, "Test failed", Status.ERROR, ScenarioError.of("Failed", cause))
+        finish(context, "Test failed", Status.ERROR, LsdContext.instance.scenarioError("Failed", cause))
     }
 
     /** Completes the test's scenario, with the test method's source as its last fact (#72). */
@@ -126,7 +124,6 @@ public class LsdExtension : BeforeAllCallback, BeforeEachCallback, InvocationInt
      * The test method's source, unless `lsd.mono.junit.showSource` is false or it cannot be found. Never
      * throws. A dynamic test has no method of its own and gets none.
      */
-    @OptIn(io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi::class)
     private fun testSource(context: ExtensionContext): String? =
         runCatching {
             if (!LsdProperties.junitShowSource()) return null
@@ -145,7 +142,6 @@ public class LsdExtension : BeforeAllCallback, BeforeEachCallback, InvocationInt
         lsdContext.findScenario(extensionContext.uniqueId)
             ?: throw ParameterResolutionException("No LSD scenario is running for '${extensionContext.displayName}'.")
 
-    @OptIn(io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi::class)
     override fun afterAll(context: ExtensionContext) {
         if (isNested(context)) {
             return
@@ -155,7 +151,6 @@ public class LsdExtension : BeforeAllCallback, BeforeEachCallback, InvocationInt
     }
 
     /** Read `lsd.mono.*` keys from this run's JUnit configuration parameters too. */
-    @OptIn(io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi::class)
     private fun useConfigurationParameters(context: ExtensionContext) {
         val root = context.root
         LsdProperties.useConfigurationSource { key -> root.getConfigurationParameter(key).orElse(null) }
