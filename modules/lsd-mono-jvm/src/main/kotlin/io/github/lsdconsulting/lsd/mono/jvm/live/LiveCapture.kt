@@ -1,6 +1,7 @@
 package io.github.lsdconsulting.lsd.mono.jvm.live
 
 import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
+import io.github.lsdconsulting.lsd.mono.jvm.ScenarioListener
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Scenario
 import java.lang.System.Logger.Level.WARNING
 import java.net.URI
@@ -43,7 +44,7 @@ internal class LiveCapture(
     exitWanted: () -> Boolean = { false },
     private val beforeExit: () -> Unit = {},
     private val warn: (String) -> Unit = { message -> logger.log(WARNING, message) },
-) {
+) : ScenarioListener {
     private val streams = ConcurrentHashMap<String, Stream>()
     private val titles = ConcurrentHashMap<String, String>()
     private val running = ConcurrentHashMap<Any, Stream.Running>()
@@ -81,13 +82,13 @@ internal class LiveCapture(
         )
 
     /** [exitWanted] changed: register or remove the shutdown hook to match. */
-    fun syncExitHook() = quietly { exitHook.sync() }
+    override fun syncExitHook() = quietly { exitHook.sync() }
 
     /** How many reports [written] is finishing now, for tests. */
     internal val finishingCount: Int get() = finishing.size
 
     /** Whether the shutdown hook is registered, for tests. */
-    internal val exitHookRegistered: Boolean get() = exitHook.registered
+    override val exitHookRegistered: Boolean get() = exitHook.registered
 
     private val worker =
         ThreadPoolExecutor(0, 1, keepAlive.toMillis(), TimeUnit.MILLISECONDS, LinkedBlockingQueue(queueCapacity)) { task ->
@@ -99,20 +100,20 @@ internal class LiveCapture(
     internal val mostWorkerThreads get() = worker.largestPoolSize
 
     /** The title [reportKey]'s report will have, for its hello. */
-    fun title(
+    override fun title(
         reportKey: String?,
         title: String,
     ) = quietly { titles[key(reportKey)] = title }
 
     /** A scenario of [reportKey]'s report began: open its stream, if it has none. */
-    fun begun(reportKey: String?) = quietly { stream(reportKey) }
+    override fun begun(reportKey: String?) = quietly { stream(reportKey) }
 
     /**
      * [scenario] of [reportKey]'s report began, titled [title]: send it as it runs. [snapshot] maps
      * what it has captured so far as its report would (null once it has completed); it is called
      * on the worker thread.
      */
-    fun started(
+    override fun started(
         reportKey: String?,
         scenario: Any,
         title: String,
@@ -130,13 +131,13 @@ internal class LiveCapture(
     }
 
     /** [scenario] captured more: send what has settled, soon, on the worker thread. */
-    fun captured(scenario: Any) = quietly { running[scenario]?.changed() }
+    override fun captured(scenario: Any) = quietly { running[scenario]?.changed() }
 
     /** [scenario] of [reportKey]'s report completed, as [stored]. */
-    fun completed(
+    override fun completed(
         reportKey: String?,
         stored: Scenario,
-        scenario: Any? = null,
+        scenario: Any?,
     ) = quietly {
         val live = scenario?.let(running::remove)
         if (live != null) {
@@ -147,10 +148,10 @@ internal class LiveCapture(
     }
 
     /** [scenario] was discarded: it is not in the report file, so a live view of it ends saying so. */
-    fun discarded(scenario: Any) = quietly { running.remove(scenario)?.let { live -> live.stream.submit { live.discard() } } }
+    override fun discarded(scenario: Any) = quietly { running.remove(scenario)?.let { live -> live.stream.submit { live.discard() } } }
 
     /** [reportKey]'s report was written: finish its stream, waiting at most [flushTimeout]. */
-    fun written(reportKey: String?) =
+    override fun written(reportKey: String?) =
         quietly {
             titles.remove(key(reportKey))
             // Leaving the map and entering [finishing] is one step, so the exit hook always finds the stream in one of them.

@@ -1,7 +1,7 @@
 package io.github.lsdconsulting.lsd.mono.jvm
 
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Scenario
-import io.github.lsdconsulting.lsd.mono.report.html.ReportFiles
+import io.github.lsdconsulting.lsd.mono.jvm.report.WrittenReport
 
 /**
  * Report-level state of one [LsdContext]: completed scenarios waiting for their report, the
@@ -19,7 +19,7 @@ internal class CompletedReports(
 ) {
     private val completed = LinkedHashMap<String?, MutableList<Kept>>()
     private val dropped = HashMap<String?, Dropped>()
-    private val written = ArrayList<ReportFiles>()
+    private val written = ArrayList<WrittenReport>()
     private val open = HashSet<String>()
 
     /** How many scenarios were dropped from a report, and how many of them were background scenarios. */
@@ -65,11 +65,11 @@ internal class CompletedReports(
                 .map { it.scenario }
         }
 
-    fun written(report: ReportFiles) {
+    fun written(report: WrittenReport) {
         synchronized(lock) { written.add(report) }
     }
 
-    fun writtenSoFar(): List<ReportFiles> = synchronized(lock) { written.toList() }
+    fun writtenSoFar(): List<WrittenReport> = synchronized(lock) { written.toList() }
 
     /**
      * The key of a new `report { }` block: its title, so its file name is the same on every run,
