@@ -9,7 +9,7 @@ import org.junit.jupiter.api.assertThrows
 
 class ScenarioRegistryTest {
     private val context = LsdContext()
-    private val registry = ScenarioRegistry(context, Any())
+    private val registry = ScenarioRegistry(Any()) { key, reportKey, sequence, background -> LsdScenario(context, key, reportKey, sequence, background) }
 
     @Test
     fun `an unbound capture goes to the only running scenario, else the default`() {

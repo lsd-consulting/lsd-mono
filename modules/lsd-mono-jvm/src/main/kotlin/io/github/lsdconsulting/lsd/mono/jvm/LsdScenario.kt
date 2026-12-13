@@ -29,6 +29,8 @@ public class LsdScenario internal constructor(
      */
     public val reportKey: String?,
     internal val sequence: Long,
+    /** Whether it is one of app mode's background scenarios (see [IdleCaptures]), whose adds are held open. */
+    internal val background: Boolean = false,
 ) : Capturer() {
     /**
      * A random id for this scenario, sent in the [LsdHeaders.SCENARIO] header so another
