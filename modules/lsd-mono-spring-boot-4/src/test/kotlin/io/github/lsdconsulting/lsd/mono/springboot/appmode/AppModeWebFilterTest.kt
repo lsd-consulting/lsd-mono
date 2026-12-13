@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.springframework.http.HttpMethod
+import org.springframework.http.HttpStatus
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest
 import org.springframework.mock.web.server.MockServerWebExchange
@@ -59,6 +60,45 @@ class AppModeWebFilterTest {
         val report = run.finish()
         assertEquals(0, SpringScenarios.appsInFlight())
         assertEquals("warn", report.scenario("POST /echo").status, report.text)
+    }
+
+    /**
+     * A reply whose status is [status], written as a stream the client stops taking after its first part: the
+     * server stops writing it (bodyCut) and still ends the exchange as if all was well.
+     */
+    private fun cutReply(status: HttpStatus) {
+        val filter = LsdWebFilter(ParticipantNames(MockEnvironment().withProperty("spring.application.name", "shop")))
+        val exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/cut"))
+        exchange.response.setWriteHandler { body -> body.take(1).then() }
+        val chain =
+            WebFilterChain { served ->
+                served.response.statusCode = status
+                val buffers = served.response.bufferFactory()
+                served.response.writeWith(Flux.just(buffers.wrap("one".toByteArray()), buffers.wrap("two".toByteArray())))
+            }
+        filter.filter(exchange, chain).block()
+    }
+
+    @Test
+    fun `a reply cut short after a 5xx is drawn as an error`() {
+        cutReply(HttpStatus.INTERNAL_SERVER_ERROR)
+
+        val report = run.finish()
+        assertEquals(0, SpringScenarios.appsInFlight())
+        val drawn = report.scenario("GET /cut")
+        assertEquals("error", drawn.status, drawn.json)
+        assertEquals("Server error", drawn.error?.string("headline"), drawn.json)
+    }
+
+    @Test
+    fun `a reply cut short that was otherwise fine is drawn as a warning that says it was cut short`() {
+        cutReply(HttpStatus.OK)
+
+        val report = run.finish()
+        assertEquals(0, SpringScenarios.appsInFlight())
+        val drawn = report.scenario("GET /cut")
+        assertEquals("warn", drawn.status, drawn.json)
+        assertEquals("The reply was cut short before its end.", drawn.description, drawn.json)
     }
 
     @Test

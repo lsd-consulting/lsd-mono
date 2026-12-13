@@ -242,7 +242,12 @@ internal class LsdWebFilter(
         } finally {
             if (leaveNow) {
                 SpringScenarios.leave(scenario, id)
-                app?.end(failure.takeIf { (replied ?: SERVER_ERROR) >= SERVER_ERROR && it !is ErrorResponse }, replied, cancelled || response.bodyCut)
+                app?.end(
+                    failure.takeIf { (replied ?: SERVER_ERROR) >= SERVER_ERROR && it !is ErrorResponse },
+                    replied,
+                    cancelled = cancelled,
+                    closedEarly = response.bodyCut,
+                )
             }
         }
     }
@@ -313,7 +318,7 @@ private class TappedResponse(
     }
 
     /**
-     * True once the server stopped taking the body before it had all been written: the client went away.
+     * True once the server stopped taking the body before it had all been written: the reply was cut short.
      * (The server may then complete the exchange as if all was well, so this is the only sign of it.)
      */
     @Volatile
