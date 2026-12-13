@@ -10,8 +10,9 @@ import io.github.lsdconsulting.lsd.mono.jvm.domain.orderAndAnalyse
 import io.github.lsdconsulting.lsd.mono.jvm.live.LiveCapture
 import io.github.lsdconsulting.lsd.mono.jvm.live.LiveFrames
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
+import io.github.lsdconsulting.lsd.mono.jvm.report.HtmlReportSink
 import io.github.lsdconsulting.lsd.mono.jvm.report.ReportJsonMapper
-import io.github.lsdconsulting.lsd.mono.jvm.report.reportWriter
+import io.github.lsdconsulting.lsd.mono.jvm.report.ReportSink
 import io.github.lsdconsulting.lsd.mono.report.model.KnownReportSource
 import io.github.lsdconsulting.lsd.mono.report.model.ReportJson
 import java.io.File
@@ -59,9 +60,25 @@ import java.util.function.Consumer
  *
  * **Deferred:** legacy include-files.
  */
-public class LsdContext internal constructor() :
+public class LsdContext internal constructor(listeners: List<ScenarioListener>, private val sink: ReportSink) :
     Capturer(),
     InteractionSink {
+        /** The listeners it was given, as they were then: a later change to the caller's list does not reach it. */
+        private val listeners: List<ScenarioListener> = listeners.toList()
+
+        /** A context wired as the JVM's one is: LSD Studio's live capture listening, and the HTML report as the sink. */
+        internal constructor() : this(Late())
+
+        /** Gives the default listeners the context they are built before: set once, by the constructor that makes them. */
+        private class Late {
+            @Volatile
+            lateinit var context: LsdContext
+        }
+
+        private constructor(late: Late) : this(defaultListeners(late), HtmlReportSink()) {
+            late.context = this
+        }
+
         /** Timing settings for scenarios completed from now on; change them with [configure]. */
         public val timingConfig: TimingConfig = TimingConfig()
 
@@ -99,7 +116,7 @@ public class LsdContext internal constructor() :
         internal val idle = IdleCaptures(this, app, lock, notify = { notifyLock() })
 
         /** Whether the JVM's shutdown hook is registered for live capture or an app mode report, for tests. */
-        internal val exitHookRegistered: Boolean get() = live.exitHookRegistered
+        internal val exitHookRegistered: Boolean get() = listeners.any { it.exitHookRegistered }
 
         /** How many scenarios an app mode report keeps; tests lower it. */
         @Volatile
@@ -116,14 +133,17 @@ public class LsdContext internal constructor() :
         private val participants = ParticipantRegistry(participantOrder)
         private val jsonMapper = ReportJsonMapper { idGenerator.next() }
 
-        /** Streams reports to LSD Studio while they run, when `lsd.mono.studio.url` is set. */
-        private val live =
-            LiveCapture(
-                LiveFrames(jsonMapper),
-                url = LsdProperties::studioUrl,
-                exitWanted = { app.reportOpen },
-                beforeExit = ::finishAppReport,
-            )
+        /** Whether the app run has a report open, which keeps the JVM's shutdown hook. */
+        internal val appReportOpen: Boolean get() = app.reportOpen
+
+        /** Tells every listener, each on its own: one that throws is warned about once and does not stop the others or the capture. */
+        private fun broadcast(event: (ScenarioListener) -> Unit) {
+            for (listener in listeners) {
+                // Named per listener class, so one failing listener's warning does not hide another's first failure.
+                val name = listener.javaClass.let { it.simpleName.ifEmpty { it.name } }
+                guarded("listener $name", {}) { event(listener) }
+            }
+        }
 
         private val scenarios = ScenarioRegistry(this, lock)
         private val binder = EventBinder { idGenerator }
@@ -170,7 +190,7 @@ public class LsdContext internal constructor() :
             reportKey: String? = null,
             key: String = UUID.randomUUID().toString(),
             bindCurrentThread: Boolean = true,
-        ): LsdScenario = scenarios.begin(reportKey, key, bindCurrentThread).also { live.begun(reportKey) }
+        ): LsdScenario = scenarios.begin(reportKey, key, bindCurrentThread).also { broadcast { it.begun(reportKey) } }
 
         /**
          * Begin a scenario for one unit of work in a running application (a request, say), or
@@ -216,7 +236,7 @@ public class LsdContext internal constructor() :
                 }
                 val report = app.reportTitle()
                 app.announce(report, LsdProperties.studioUrl())
-                live.title(AppMode.REPORT_KEY, report)
+                broadcast { it.title(AppMode.REPORT_KEY, report) }
                 streamLive(scenario, IdleCaptures.TITLE)
                 scenario
             }
@@ -264,11 +284,11 @@ public class LsdContext internal constructor() :
                     createIndex()
                 } else {
                     // Nothing to write, but the run's Studio stream is finished all the same.
-                    live.written(AppMode.REPORT_KEY)
+                    broadcast { it.written(AppMode.REPORT_KEY) }
                 }
             } finally {
                 app.written()
-                live.syncExitHook()
+                broadcast { it.syncExitHook() }
             }
         }
 
@@ -281,7 +301,7 @@ public class LsdContext internal constructor() :
             reportKey: String?,
             title: String,
         ) {
-            live.title(reportKey, title)
+            broadcast { it.title(reportKey, title) }
         }
 
         /**
@@ -299,7 +319,7 @@ public class LsdContext internal constructor() :
             title: String,
         ) {
             if (scenario === defaultScenario || !scenario.isActive) return
-            live.started(scenario.reportKey, scenario, title) { titled -> soFar(scenario, titled) }
+            broadcast { it.started(scenario.reportKey, scenario, title) { titled -> soFar(scenario, titled) } }
         }
 
         /** [scenario] as its report would have it if it completed now, titled [title]; null once it has. */
@@ -556,9 +576,9 @@ public class LsdContext internal constructor() :
                         kept
                 }
             val report = jsonMapper.toReportJson(title, taken, source)
-            val written = reportWriter().writeReport(report = report, outputDir = outputDirectory.toPath(), reportKey = reportKey, fileTitle = fileTitle)
+            val written = sink.writeReport(report = report, outputDir = outputDirectory.toPath(), reportKey = reportKey, fileTitle = fileTitle)
             reports.written(written)
-            live.written(reportKey)
+            broadcast { it.written(reportKey) }
             return ReportFiles(diagramHtml = written.diagramHtml, reportJson = written.reportJson)
         }
 
@@ -566,7 +586,7 @@ public class LsdContext internal constructor() :
          * Write `index.html` listing every report in the output directory, including
          * reports written by other test JVMs (Gradle forks) or modules sharing it.
          */
-        public fun createIndex(): Path = reportWriter().writeIndex(outputDirectory.toPath(), reports.writtenSoFar())
+        public fun createIndex(): Path = sink.writeIndex(outputDirectory.toPath(), reports.writtenSoFar())
 
         /**
          * Forget everything: participants, running and completed scenarios, the default scenario's
@@ -588,7 +608,7 @@ public class LsdContext internal constructor() :
             // The app run is forgotten too: a new one can begin, and the shutdown hook goes unless a stream still needs it.
             app.reset()
             idle.reset()
-            live.syncExitHook()
+            broadcast { it.syncExitHook() }
             scenarios.unbindCurrentThread()
         }
 
@@ -645,7 +665,7 @@ public class LsdContext internal constructor() :
             val resolve = { ref: String -> resolve(scenario, ref) }
             val bound = events.map { binder.bind(if (dataCopied) it else copyData(it), resolve) }
             val added = scenario.addEvents(bound)
-            if (added) live.captured(scenario) else CaptureLog.late(scenario, if (bound.size == 1) "event" else "batch of ${bound.size} events")
+            if (added) broadcast { it.captured(scenario) } else CaptureLog.late(scenario, if (bound.size == 1) "event" else "batch of ${bound.size} events")
             return added
         }
 
@@ -722,7 +742,7 @@ public class LsdContext internal constructor() :
                     }
                     stored
                 }
-            live.completed(scenario.reportKey, stored, scenario)
+            broadcast { it.completed(scenario.reportKey, stored, scenario) }
         }
 
         internal fun discard(scenario: LsdScenario) {
@@ -733,7 +753,7 @@ public class LsdContext internal constructor() :
             }
             if (scenarios.remove(scenario)) scenario.close()
             scenarios.forget(scenario)
-            live.discarded(scenario)
+            broadcast { it.discarded(scenario) }
         }
 
         /**
@@ -828,5 +848,19 @@ public class LsdContext internal constructor() :
              */
             @JvmStatic
             public val instance: LsdContext = LsdContext()
+
+            /**
+             * The listeners the JVM's context has: LSD Studio's live capture, which needs the context it listens to
+             * for its ids, whether the app run has a report open, and writing that report at exit.
+             */
+            private fun defaultListeners(late: Late): List<ScenarioListener> =
+                listOf(
+                    LiveCapture(
+                        LiveFrames(ReportJsonMapper { late.context.idGenerator.next() }),
+                        url = LsdProperties::studioUrl,
+                        exitWanted = { late.context.appReportOpen },
+                        beforeExit = { late.context.finishAppReport() },
+                    ),
+                )
         }
     }
