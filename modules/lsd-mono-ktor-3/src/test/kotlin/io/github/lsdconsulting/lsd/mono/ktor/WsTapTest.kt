@@ -55,7 +55,7 @@ class WsTapTest {
         test: suspend (WebSocketSession) -> Unit,
     ) = runBlocking {
         val scenario = start()
-        test(WsTap(WsDrawing(scenario, "App", 20), "App", "Client").wrap(raw))
+        test(WsTap(wsDrawing(scenario, "App", 20), "App", "Client").wrap(raw))
         report(scenario)
     }
 
@@ -107,7 +107,7 @@ class WsTapTest {
         val drawn =
             runBlocking {
                 val scenario = start()
-                val drawing = WsDrawing(scenario, "App", 20)
+                val drawing = wsDrawing(scenario, "App", 20)
                 val tap = WsTap(drawing, "App", "Client")
                 tap.inbound(Frame.Close(CloseReason(1000, "bye")))
                 tap.inbound(Frame.Text("late"))
@@ -125,7 +125,7 @@ class WsTapTest {
         val drawn =
             runBlocking {
                 val scenario = start()
-                WsTap(WsDrawing(scenario, "App", 20), "App", "Client").apply {
+                WsTap(wsDrawing(scenario, "App", 20), "App", "Client").apply {
                     failed(kotlinx.coroutines.CancellationException("gone"))
                     failed(ClosedReceiveChannelException("closed"))
                 }
@@ -139,7 +139,7 @@ class WsTapTest {
         val drawn =
             runBlocking {
                 val scenario = start()
-                WsTap(WsDrawing(scenario, "App", 20), "App", "Client").failed(IllegalStateException("boom"))
+                WsTap(wsDrawing(scenario, "App", 20), "App", "Client").failed(IllegalStateException("boom"))
                 report(scenario)
             }
         assertEquals(listOf("IllegalStateException", dropped), drawn.labels, drawn.json)

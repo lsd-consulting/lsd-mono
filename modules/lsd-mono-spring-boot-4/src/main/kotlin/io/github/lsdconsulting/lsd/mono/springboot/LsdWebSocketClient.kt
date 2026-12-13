@@ -6,6 +6,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.springframework.web.socket.CloseStatus
 import org.springframework.web.socket.WebSocketHandler
@@ -97,7 +98,7 @@ public object LsdWebSocketClient {
         val t0: Long,
         val shown: Int,
     ) {
-        val drawing = WsDrawing(scenario, local, shown)
+        val drawing = wsDrawing(scenario, local, shown)
 
         fun opened() = reply("101", statusLabel(101))
 
@@ -117,7 +118,7 @@ public object LsdWebSocketClient {
                     .builder(InteractionKind.RESPONSE, remote, local, label)
                     .status(status)
                     .replyTo(handshake)
-                    .source(SpringScenarios.SOURCE)
+                    .source(CallIds.SOURCE)
                     .durationMs((System.nanoTime() - t0) / 1_000_000.0)
                     .data(data)
                     .build(),
@@ -134,15 +135,15 @@ public object LsdWebSocketClient {
                 headers: WebSocketHttpHeaders,
                 shown: Int,
             ): Socket {
-                val id = SpringScenarios.newId()
+                val id = CallIds.newId()
                 scenario.ingest(
                     Interaction
                         .builder(InteractionKind.REQUEST, local, remote, "GET ${uri.rawPath.ifEmpty { "/" }}${uri.rawQuery?.let { "?$it" } ?: ""}")
                         .interactionId(id)
                         .trace(Trace(scenario.correlationId, id, parent))
-                        .source(SpringScenarios.SOURCE)
+                        .source(CallIds.SOURCE)
                         .startedAt(Instant.now())
-                        .headers(headers.headerNames().filterNot(SpringScenarios::isOwnHeader).associateWith { headers.getFirst(it) ?: "" })
+                        .headers(headers.headerNames().filterNot(CallIds::isOwnHeader).associateWith { headers.getFirst(it) ?: "" })
                         .build(),
                 )
                 return Socket(scenario, local, remote, id, System.nanoTime(), shown)

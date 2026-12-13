@@ -5,6 +5,8 @@ import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.reactivestreams.Publisher
 import org.springframework.core.Ordered
@@ -99,7 +101,7 @@ internal class LsdWebFilter(
     ): Mono<Void> {
         val request = exchange.request
         val names = namesFor(scenario)
-        val id = SpringScenarios.newId()
+        val id = CallIds.newId()
         val caller = request.headers.getFirst(SpringScenarios.CALLER_HEADER)?.takeIf { it.isNotBlank() } ?: names.client
         val t0 = System.nanoTime()
         ingestRequest(scenario, request, names, caller, id, body)
@@ -148,7 +150,7 @@ internal class LsdWebFilter(
                 .builder(InteractionKind.REQUEST, caller, names.app, "${request.method.name()} ${request.path.value()}$query")
                 .interactionId(id)
                 .trace(Trace(scenario.correlationId, id, request.headers.getFirst(LsdInboundFilter.PARENT_SPAN_HEADER)))
-                .source(SpringScenarios.SOURCE)
+                .source(CallIds.SOURCE)
                 .startedAt(Instant.now())
                 .data(body?.let { Bodies.read(it, request.headers.contentType?.toString()) } ?: InboundParts.of(request)?.parts)
                 .headers(flatten(request.headers))
@@ -175,7 +177,7 @@ internal class LsdWebFilter(
                 .builder(InteractionKind.RESPONSE, names.app, caller, status?.let(::statusLabel) ?: CANCELLED)
                 .status(status?.toString() ?: CANCELLED)
                 .replyTo(id)
-                .source(SpringScenarios.SOURCE)
+                .source(CallIds.SOURCE)
                 .durationMs((System.nanoTime() - t0) / 1_000_000.0)
                 .data(data)
                 .headers(headers)
@@ -268,7 +270,7 @@ internal class LsdWebFilter(
 internal fun flatten(headers: HttpHeaders): Map<String, String> =
     headers
         .headerNames()
-        .filterNot(SpringScenarios::isOwnHeader)
+        .filterNot(CallIds::isOwnHeader)
         .associateWith { headers.getValuesAsList(it).joinToString(", ") }
 
 /** The request with the body read up front, handed to the app again as one buffer. */
@@ -298,7 +300,7 @@ private class TappedResponse(
     private val tap = BodyTap()
     private val sse = SseTap()
 
-    private val streaming: Boolean get() = Streams.isEventStream(headers.contentType?.toString())
+    private val streaming: Boolean get() = BodyCapture.isEventStream(headers.contentType?.toString())
 
     /** The body as it should be drawn. */
     fun body(): Any? = if (streaming) sse.summary() else tap.read(headers.contentType?.toString())

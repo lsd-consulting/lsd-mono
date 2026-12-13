@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.ktor
 
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.ktor.Scenarios.arrow
 import io.github.lsdconsulting.lsd.mono.ktor.Scenarios.body
@@ -148,7 +149,7 @@ class WebSocketTest {
                             is Frame.Text ->
                                 when (frame.readText()) {
                                     "fail" -> throw IllegalStateException("feed down")
-                                    "big" -> send(Frame.Text("x".repeat(Bodies.LIMIT + 1)))
+                                    "big" -> send(Frame.Text("x".repeat(BodyCapture.LIMIT + 1)))
                                     else -> send(Frame.Text("echo"))
                                 }
                             else -> send(Frame.Binary(true, ByteArray(3)))

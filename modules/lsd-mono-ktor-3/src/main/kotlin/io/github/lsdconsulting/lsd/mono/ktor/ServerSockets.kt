@@ -26,7 +26,7 @@ internal object ServerSockets {
         val extensions = upgrade.headers[HttpHeaders.SecWebSocketExtensions] != null
         return WebSocketUpgrade(upgrade.call, upgrade.protocol, extensions) {
             val raw = this
-            val tap = WsTap(WsDrawing(inbound.scenario, app, shown), app, inbound.caller)
+            val tap = WsTap(wsDrawing(inbound.scenario, app, shown), app, inbound.caller)
             val serving = Serving(inbound.scenario, app) { tap.lastIn ?: inbound.id }
             withContext(ServingElement(serving)) {
                 try {

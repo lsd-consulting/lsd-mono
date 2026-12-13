@@ -1,6 +1,7 @@
 package io.github.lsdconsulting.lsd.mono.ktor
 
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -21,6 +22,13 @@ class CallsTest {
         val e = IllegalStateException("boom", IOException("under"))
 
         assertSame(e, Calls.cause(e))
+    }
+
+    @Test
+    fun `capture never swallows a coroutine cancellation`() {
+        val cancelled = CancellationException("cancelled")
+
+        assertSame(cancelled, assertThrows(CancellationException::class.java) { Calls.guarded(Unit) { throw cancelled } })
     }
 
     @Test

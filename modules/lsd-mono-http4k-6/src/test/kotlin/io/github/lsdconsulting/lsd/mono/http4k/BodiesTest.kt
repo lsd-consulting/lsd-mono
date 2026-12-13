@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.http4k
 
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import org.http4k.core.Body
 import org.http4k.core.Method.POST
 import org.http4k.core.Request
@@ -80,8 +81,8 @@ class BodiesTest {
 
     @Test
     fun `a stream exactly the limit is shown, one byte over is not, and either way the app gets every byte`() {
-        val exact = big(Bodies.LIMIT)
-        val known = Shown(Response(OK).body(ByteArrayInputStream(exact), Bodies.LIMIT.toLong()))
+        val exact = big(BodyCapture.LIMIT)
+        val known = Shown(Response(OK).body(ByteArrayInputStream(exact), BodyCapture.LIMIT.toLong()))
         assertArrayEquals(exact, known.data as ByteArray)
         assertArrayEquals(
             exact,
@@ -97,19 +98,19 @@ class BodiesTest {
         )
         assertArrayEquals(exact, teed.data as ByteArray)
 
-        val over = big(Bodies.LIMIT + 1)
+        val over = big(BodyCapture.LIMIT + 1)
         val overTeed = Shown(Response(OK).body(ByteArrayInputStream(over)))
         assertArrayEquals(
             over,
             overTeed.passed.body.stream
                 .readAllBytes(),
         )
-        assertEquals(mapOf("notShown" to "larger than 256 KiB", "size" to (Bodies.LIMIT + 1).toLong()), overTeed.data)
+        assertEquals(mapOf("notShown" to "larger than 256 KiB", "size" to (BodyCapture.LIMIT + 1).toLong()), overTeed.data)
     }
 
     @Test
     fun `a stream longer than it said is handed on whole and not shown`() {
-        val bytes = big(Bodies.LIMIT + 10)
+        val bytes = big(BodyCapture.LIMIT + 10)
         val liar = Shown(Response(OK).body(ByteArrayInputStream(bytes), 10L))
         assertEquals(mapOf("notShown" to "larger than 256 KiB", "size" to 10L), liar.data)
         assertArrayEquals(
@@ -148,9 +149,9 @@ class BodiesTest {
 
     @Test
     fun `a long stream closed early, or closed unread, is a note without a body`() {
-        val long = Shown(Response(OK).body(ByteArrayInputStream(big(Bodies.LIMIT + 10))))
+        val long = Shown(Response(OK).body(ByteArrayInputStream(big(BodyCapture.LIMIT + 10))))
         val stream = long.passed.body.stream
-        val read = stream.readNBytes(Bodies.LIMIT + 1).size
+        val read = stream.readNBytes(BodyCapture.LIMIT + 1).size
         stream.close()
         assertEquals(mapOf("note" to "closed after $read bytes, not read to the end"), long.data)
 
@@ -223,8 +224,8 @@ class BodiesTest {
     @Test
     fun `a stream known to be long, and an event stream, are never read`() {
         val long = Watched(big(10))
-        val known = Shown(Response(OK).body(long, (Bodies.LIMIT + 1).toLong()))
-        assertEquals(mapOf("notShown" to "larger than 256 KiB", "size" to (Bodies.LIMIT + 1).toLong()), known.data)
+        val known = Shown(Response(OK).body(long, (BodyCapture.LIMIT + 1).toLong()))
+        assertEquals(mapOf("notShown" to "larger than 256 KiB", "size" to (BodyCapture.LIMIT + 1).toLong()), known.data)
         assertFalse(long.read)
 
         val events = Watched("data: 1\n\n".toByteArray())
@@ -240,8 +241,8 @@ class BodiesTest {
     @Test
     fun `a large body in memory is not copied`() {
         assertEquals(
-            mapOf("notShown" to "larger than 256 KiB", "size" to (Bodies.LIMIT + 1).toLong()),
-            Shown(Response(OK).body(Body(java.nio.ByteBuffer.wrap(big(Bodies.LIMIT + 1))))).data,
+            mapOf("notShown" to "larger than 256 KiB", "size" to (BodyCapture.LIMIT + 1).toLong()),
+            Shown(Response(OK).body(Body(java.nio.ByteBuffer.wrap(big(BodyCapture.LIMIT + 1))))).data,
         )
     }
 

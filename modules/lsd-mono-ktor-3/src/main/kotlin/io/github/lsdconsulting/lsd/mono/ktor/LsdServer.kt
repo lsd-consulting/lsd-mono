@@ -7,6 +7,8 @@ import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ScenarioError
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Status
 import io.github.lsdconsulting.lsd.mono.ktor.Calls.guarded
@@ -174,10 +176,10 @@ internal class ServerCapture(
                         InteractionKind.REQUEST,
                         inbound.caller,
                         app,
-                        Calls.label(call.request.httpMethod.value, call.request.path(), call.request.queryString()),
+                        CallIds.label(call.request.httpMethod.value, call.request.path(), call.request.queryString()),
                     ).interactionId(inbound.id)
                     .trace(Trace(inbound.scenario.correlationId, inbound.id, inbound.parent))
-                    .source(Calls.SOURCE)
+                    .source(CallIds.SOURCE)
                     .startedAt(started)
                     .data(data)
                     .headers(Calls.headers(call.request.headers))
@@ -193,7 +195,7 @@ internal class ServerCapture(
             // the reply. A cancelled call (the caller went away) has none here: a client plugin in
             // this JVM draws the failure it saw instead.
             if (e !is CancellationException && inbound.replied.compareAndSet(false, true)) {
-                reply(inbound, Calls.elapsedMs(inbound.t0), "error", e.javaClass.simpleName, e.toString(), null)
+                reply(inbound, CallIds.elapsedMs(inbound.t0), "error", e.javaClass.simpleName, e.toString(), null)
             }
             throw e
         } finally {
@@ -203,22 +205,22 @@ internal class ServerCapture(
 
     private fun inbound(call: ApplicationCall): Inbound? {
         val headers = call.request.headers
-        val pending = headers[Calls.CALL_HEADER]?.let { Calls.pending[it] }?.takeIf { it.take(app) }
+        val pending = headers[LsdHeaders.CALL]?.let { Calls.pending[it] }?.takeIf { it.take(app) }
         if (pending != null) return Inbound(pending.scenario, pending.id, pending.caller, pending.parent, replied = pending.replied)
         val lsd = Calls.lsd
         // runningScenario() does not count app mode's scenarios, so it is never another request's.
         val found = lsd.findScenarioByHeader(headers[LsdHeaders.SCENARIO]) ?: lsd.runningScenario()
         val caller = headers[Calls.CALLER_HEADER]?.takeIf { it.isNotBlank() } ?: client
         val parent = headers[Calls.PARENT_SPAN_HEADER]
-        if (found != null) return Inbound(found, Calls.newId(), caller, parent)
+        if (found != null) return Inbound(found, CallIds.newId(), caller, parent)
         val title = appTitle(call)
         val begun = lsd.beginAppScenario(title) ?: return null
-        return Inbound(begun, Calls.newId(), caller, parent, title)
+        return Inbound(begun, CallIds.newId(), caller, parent, title)
     }
 
     /** `GET /orders`: the method and the path, without the query. Kept short, as a path may be anything. */
     private fun appTitle(call: ApplicationCall): String =
-        Calls.label(call.request.httpMethod.value, call.request.path(), "").take(MAX_TITLE)
+        CallIds.label(call.request.httpMethod.value, call.request.path(), "").take(MAX_TITLE)
 
     /**
      * The request body as drawn. One of known length up to the limit is read now, and the app is
@@ -230,12 +232,12 @@ internal class ServerCapture(
         val contentType = headers[HttpHeaders.ContentType]
         val length = headers[HttpHeaders.ContentLength]?.toLongOrNull()
         val encoding = Bodies.encoding(headers)
-        Bodies.summary(contentType, encoding, length)?.let { return it.value }
-        if (length == null) return if (headers[HttpHeaders.TransferEncoding] == null) null else Bodies.unknownLength(contentType)
+        BodyCapture.summary(contentType, encoding, length)?.let { return it.value }
+        if (length == null) return if (headers[HttpHeaders.TransferEncoding] == null) null else BodyCapture.unknownLength(contentType)
         val head = Bodies.readHead(call.request.receiveChannel(), length.toInt())
         // Hand the app the same bytes, or the same failure, as if it had read them itself.
         call.request.setReceiveChannel(head.fold({ ByteReadChannel(it) }, { e -> ByteChannel().also { it.cancel(e) } }))
-        return head.getOrNull()?.let { Bodies.show(it, null, contentType) }
+        return head.getOrNull()?.let { BodyCapture.show(it, null, contentType) }
     }
 
     /** The reply, drawn once: now, or once a streamed body has been written. */
@@ -245,7 +247,7 @@ internal class ServerCapture(
     ): OutgoingContent? {
         val inbound = call.attributes.getOrNull(INBOUND) ?: return null
         if (!inbound.replied.compareAndSet(false, true)) return null
-        val durationMs = Calls.elapsedMs(inbound.t0)
+        val durationMs = CallIds.elapsedMs(inbound.t0)
         val status = call.response.status() ?: content.status ?: HttpStatusCode.OK
         val headers = guarded(null) { Calls.headers(call.response.headers.allValues(), content.headers, contentHeaders(content)) }
         val label = Calls.statusLabel(status)
@@ -257,7 +259,7 @@ internal class ServerCapture(
             if (tapped == null) inbound.drawn()
             return tapped
         }
-        val encoding = Bodies.encoding(content.headers) ?: Bodies.encoding(call.response.headers[HttpHeaders.ContentEncoding])
+        val encoding = Bodies.encoding(content.headers) ?: BodyCapture.encoding(call.response.headers[HttpHeaders.ContentEncoding])
         return Bodies.respond(content, encoding) { data, closedEarly ->
             reply(inbound, durationMs, status.value.toString(), label, data, headers)
             inbound.drawn(closedEarly)
@@ -283,7 +285,7 @@ internal class ServerCapture(
                 .builder(InteractionKind.RESPONSE, app, inbound.caller, label)
                 .status(status)
                 .replyTo(inbound.id)
-                .source(Calls.SOURCE)
+                .source(CallIds.SOURCE)
                 .durationMs(durationMs)
                 .data(data)
                 .headers(headers)

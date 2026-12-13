@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.ktor
 
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.PayloadNameCache
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.ktor.Scenarios.arrow
 import io.github.lsdconsulting.lsd.mono.ktor.Scenarios.lsd
@@ -253,8 +254,8 @@ class WsClientTest {
 
     @Test
     fun `messages up to the size limit are named`() {
-        val largest = Frame.Text("x".repeat(MessageNames.MAX_BYTES))
-        val over = Frame.Text("y".repeat(MessageNames.MAX_BYTES + 1))
+        val largest = Frame.Text("x".repeat(PayloadNameCache.MAX_BYTES))
+        val over = Frame.Text("y".repeat(PayloadNameCache.MAX_BYTES + 1))
         MessageNames.record(largest, Ping())
         MessageNames.record(over, Ping())
         assertEquals("Ping", MessageNames.of(largest))
@@ -265,7 +266,7 @@ class WsClientTest {
     fun `only the most recently used names are kept`() {
         val first = Frame.Text("eviction first")
         MessageNames.record(first, Ping())
-        repeat(MessageNames.MAX_ENTRIES - 1) { MessageNames.record(Frame.Text("eviction filler $it"), Pong()) }
+        repeat(PayloadNameCache.MAX_ENTRIES - 1) { MessageNames.record(Frame.Text("eviction filler $it"), Pong()) }
         assertEquals("Ping", MessageNames.of(first), "a full table keeps them all")
         MessageNames.record(Frame.Text("eviction one more"), Pong())
         assertNull(MessageNames.of(Frame.Text("eviction filler 0")), "the least recently used goes")
@@ -278,9 +279,9 @@ class WsClientTest {
         assertNull(MessageNames.of(Frame.Text("plain words")))
         MessageNames.record(Frame.Text("nothing"), null)
         assertNull(MessageNames.of(Frame.Text("nothing")))
-        assertNull(MessageNames.nameOf(object {}.javaClass))
-        assertNull(MessageNames.nameOf(listOf(1)::class.java))
-        assertEquals("PriceChanged", MessageNames.nameOf(PriceChanged::class.java))
+        assertNull(PayloadNameCache.nameOf(object {}.javaClass))
+        assertNull(PayloadNameCache.nameOf(listOf(1)::class.java))
+        assertEquals("PriceChanged", PayloadNameCache.nameOf(PriceChanged::class.java))
         runBlocking {
             val frame = PriceMessages.converter.serialize(
                 Charsets.UTF_8,

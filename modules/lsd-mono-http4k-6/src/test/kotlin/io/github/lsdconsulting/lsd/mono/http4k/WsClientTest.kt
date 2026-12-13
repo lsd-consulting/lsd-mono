@@ -8,6 +8,7 @@ import io.github.lsdconsulting.lsd.mono.http4k.Scenarios.start
 import io.github.lsdconsulting.lsd.mono.http4k.fixture.PriceChanged
 import io.github.lsdconsulting.lsd.mono.http4k.fixture.PriceMessages
 import io.github.lsdconsulting.lsd.mono.http4k.fixture.Subscribe
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.PayloadNameCache
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import org.http4k.client.WebsocketClient
 import org.http4k.core.Headers
@@ -372,8 +373,8 @@ class WsClientTest {
 
     @Test
     fun `messages up to the size limit are named`() {
-        val largest = WsMessage("x".repeat(MessageNames.MAX_BYTES))
-        val over = WsMessage("y".repeat(MessageNames.MAX_BYTES + 1))
+        val largest = WsMessage("x".repeat(PayloadNameCache.MAX_BYTES))
+        val over = WsMessage("y".repeat(PayloadNameCache.MAX_BYTES + 1))
         MessageNames.record(largest, Ping())
         MessageNames.record(over, Ping())
         assertEquals("Ping", MessageNames.of(largest))
@@ -384,7 +385,7 @@ class WsClientTest {
     fun `only the most recently used names are kept`() {
         val first = WsMessage("eviction first")
         MessageNames.record(first, Ping())
-        repeat(MessageNames.MAX_ENTRIES - 1) { MessageNames.record(WsMessage("eviction filler $it"), Pong()) }
+        repeat(PayloadNameCache.MAX_ENTRIES - 1) { MessageNames.record(WsMessage("eviction filler $it"), Pong()) }
         assertEquals("Ping", MessageNames.of(first), "a full table keeps them all")
         MessageNames.record(WsMessage("eviction one more"), Pong())
         assertNull(MessageNames.of(WsMessage("eviction filler 0")), "the least recently used goes")
@@ -396,11 +397,11 @@ class WsClientTest {
         val strings = LsdHttp4k.labelled(WsMessage.string().toLens())
         assertEquals(LsdHttp4k.labelled(PriceMessages.priceChanged).invoke(PriceMessages.priceChanged(PriceChanged("a", 1))), PriceChanged("a", 1))
         assertNull(MessageNames.of(strings("plain words")))
-        assertNull(MessageNames.nameOf(object {}.javaClass))
-        assertNull(MessageNames.nameOf(listOf(1)::class.java))
-        assertEquals("PriceChanged", MessageNames.nameOf(PriceChanged::class.java))
+        assertNull(PayloadNameCache.nameOf(object {}.javaClass))
+        assertNull(PayloadNameCache.nameOf(listOf(1)::class.java))
+        assertEquals("PriceChanged", PayloadNameCache.nameOf(PriceChanged::class.java))
         assertEquals("PriceChanged", MessageNames.of(WsMessage("""{"sku":"a","pence":1}""")))
-        assertNull(MessageNames.of(WsMessage("x".repeat(MessageNames.MAX_BYTES + 1))))
+        assertNull(MessageNames.of(WsMessage("x".repeat(PayloadNameCache.MAX_BYTES + 1))))
         assertNull(MessageNames.of(WsMessage("never written".byteInputStream())))
     }
 }

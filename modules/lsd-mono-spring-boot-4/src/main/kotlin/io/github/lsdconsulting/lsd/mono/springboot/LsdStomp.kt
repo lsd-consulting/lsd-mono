@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.springboot
 
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.PayloadNameCache
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.core.MethodParameter
@@ -125,8 +126,8 @@ internal object Stomp {
     /** What the popup shows of a frame's body. */
     fun body(payload: Any?): Any? =
         when (payload) {
-            is ByteArray -> if (payload.isEmpty()) null else WsDrawing.popup(payload)
-            is String -> if (payload.isEmpty()) null else WsDrawing.popup(payload.toByteArray())
+            is ByteArray -> if (payload.isEmpty()) null else SpringWs.popup(payload)
+            is String -> if (payload.isEmpty()) null else SpringWs.popup(payload.toByteArray())
             else -> null
         }
 }
@@ -295,7 +296,7 @@ internal class LsdStompOutbound : ExecutorChannelInterceptor {
     private fun draw(message: Message<*>) {
         val frame = stompFrame(message) ?: return
         if (frame.type != SimpMessageType.MESSAGE) return
-        val name = frame.headers[MessageNames.HEADER] as? String
+        val name = frame.headers[PAYLOAD_TYPE_HEADER] as? String
         frame.drawn.drawing.arrow(
             frame.drawn.app,
             frame.drawn.call.caller,
@@ -342,7 +343,7 @@ internal class PayloadTypes(
             ?.value ?: return null
         val parameters = method.methodParameters
         val payload = parameters.firstOrNull { it.hasParameterAnnotation(Payload::class.java) } ?: parameters.firstOrNull(::isBody)
-        return payload?.parameterType?.let(MessageNames::nameOf)
+        return payload?.parameterType?.let(PayloadNameCache::nameOf)
     }
 
     private fun isBody(parameter: MethodParameter): Boolean {
@@ -361,7 +362,7 @@ internal class PayloadTypes(
 
 /**
  * The app's broker message converter, which names the class each payload was written from in a
- * header of the message it writes ([MessageNames.HEADER]; not a STOMP header, so it never reaches
+ * header of the message it writes ([PAYLOAD_TYPE_HEADER]; not a STOMP header, so it never reaches
  * the wire). The simple broker copies it onto each subscriber's MESSAGE, which is labelled with it.
  */
 internal class NamingMessageConverter(
@@ -383,9 +384,9 @@ internal class NamingMessageConverter(
         message: Message<*>?,
     ): Message<*>? {
         if (message == null) return null
-        val name = guarded(null) { MessageNames.nameOf(payload.javaClass) } ?: return message
+        val name = guarded(null) { PayloadNameCache.nameOf(payload.javaClass) } ?: return message
         val accessor = MessageHeaderAccessor.getMutableAccessor(message)
-        accessor.setHeader(MessageNames.HEADER, name)
+        accessor.setHeader(PAYLOAD_TYPE_HEADER, name)
         return MessageBuilder.createMessage(message.payload, accessor.messageHeaders)
     }
 }

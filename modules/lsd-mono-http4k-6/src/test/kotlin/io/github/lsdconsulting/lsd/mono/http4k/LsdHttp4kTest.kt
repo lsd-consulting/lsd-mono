@@ -158,7 +158,7 @@ class LsdHttp4kTest {
         }(Request(GET, "https://api.example.com/rates"))
         assertNull(sent.get().header(LsdHeaders.SCENARIO))
         assertNull(sent.get().header(Calls.CALLER_HEADER))
-        assertNull(sent.get().header(Calls.CALL_HEADER))
+        assertNull(sent.get().header(LsdHeaders.CALL))
     }
 
     @Test

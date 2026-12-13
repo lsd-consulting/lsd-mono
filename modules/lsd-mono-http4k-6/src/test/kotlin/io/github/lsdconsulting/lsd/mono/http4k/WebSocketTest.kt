@@ -5,6 +5,7 @@ import io.github.lsdconsulting.lsd.mono.http4k.Scenarios.body
 import io.github.lsdconsulting.lsd.mono.http4k.Scenarios.lsd
 import io.github.lsdconsulting.lsd.mono.http4k.Scenarios.report
 import io.github.lsdconsulting.lsd.mono.http4k.Scenarios.start
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import org.http4k.client.WebsocketClient
 import org.http4k.core.HttpHandler
@@ -170,16 +171,34 @@ class WebSocketTest {
     }
 
     @Test
+    fun `an error after the close is not drawn`() {
+        val scenario = start()
+        val handler =
+            LsdHttp4k.wsFilter("Feed").then { _: Request ->
+                WsResponse { ws: Websocket ->
+                    ws.onMessage { ws.close(WsStatus.NORMAL) }
+                    ws.onError { }
+                }
+            }
+        val client = handler.testWsClient(Request(GET, "/feed"))
+        client.send(WsMessage("hi"))
+        client.error(IllegalStateException("late"))
+
+        val drawn = report(scenario)
+        assertEquals(listOf("GET /feed", "101 Switching Protocols", "text message", "close 1000 Normal"), drawn.labels, drawn.json)
+    }
+
+    @Test
     fun `a text message over the limit is noted as not shown`() {
         val scenario = start()
-        val text = "x".repeat(Bodies.LIMIT + 1)
+        val text = "x".repeat(BodyCapture.LIMIT + 1)
         val handler = LsdHttp4k.wsFilter("Feed").then { _: Request -> WsResponse { ws: Websocket -> ws.onMessage { } } }
         handler.testWsClient(Request(GET, "/feed")).send(WsMessage(text))
 
         val drawn = report(scenario)
         val message = drawn.message("text message")
         assertEquals(
-            mapOf("notShown" to "larger than 256 KiB", "size" to (Bodies.LIMIT + 1).toLong()),
+            mapOf("notShown" to "larger than 256 KiB", "size" to (BodyCapture.LIMIT + 1).toLong()),
             (message.body() as Map<*, *>).mapValues { (_, v) -> if (v is Number) v.toLong() else v },
             message.source,
         )

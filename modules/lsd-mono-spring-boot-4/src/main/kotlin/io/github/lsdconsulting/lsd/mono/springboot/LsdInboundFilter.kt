@@ -5,6 +5,8 @@ import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import jakarta.servlet.AsyncEvent
 import jakarta.servlet.AsyncListener
@@ -85,7 +87,7 @@ internal class LsdInboundFilter(
         }
         val cached = guarded(request) { CachedBodyRequest.of(request) }
         val tee = TeeResponse(response)
-        val id = SpringScenarios.newId()
+        val id = CallIds.newId()
         val caller = request.getHeader(SpringScenarios.CALLER_HEADER)?.takeIf { it.isNotBlank() } ?: names.client
         val started = Instant.now()
         val t0 = System.nanoTime()
@@ -96,13 +98,13 @@ internal class LsdInboundFilter(
                     .builder(InteractionKind.REQUEST, caller, names.app, "${request.method} ${request.requestURI}$query")
                     .interactionId(id)
                     .trace(Trace(scenario.correlationId, id, request.getHeader(PARENT_SPAN_HEADER)))
-                    .source(SpringScenarios.SOURCE)
+                    .source(CallIds.SOURCE)
                     .startedAt(started)
                     .data((cached as? CachedBodyRequest)?.let { Bodies.read(it.body, request.contentType) } ?: parts(request))
                     .headers(
                         request.headerNames
                             .toList()
-                            .filterNot(SpringScenarios::isOwnHeader)
+                            .filterNot(CallIds::isOwnHeader)
                             .associateWith { request.getHeader(it) ?: "" },
                     ).build(),
             )
@@ -201,7 +203,7 @@ internal class LsdInboundFilter(
                         .builder(InteractionKind.RESPONSE, names.app, caller, statusLabel(status))
                         .status(status.toString())
                         .replyTo(id)
-                        .source(SpringScenarios.SOURCE)
+                        .source(CallIds.SOURCE)
                         .durationMs((System.nanoTime() - t0) / 1_000_000.0)
                         .data(failure?.toString() ?: written.body())
                         .headers(written.headerNames.associateWith { written.getHeader(it) ?: "" })
@@ -273,7 +275,7 @@ internal class TeeResponse(
     @Volatile var errorSent: Boolean = false
         private set
 
-    private val streaming: Boolean get() = Streams.isEventStream(contentType)
+    private val streaming: Boolean get() = BodyCapture.isEventStream(contentType)
 
     /** The body as it should be drawn. */
     fun body(): Any? {

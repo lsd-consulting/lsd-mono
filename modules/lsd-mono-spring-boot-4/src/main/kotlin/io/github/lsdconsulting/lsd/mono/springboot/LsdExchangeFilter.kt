@@ -6,6 +6,8 @@ import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.reactivestreams.Publisher
 import org.springframework.beans.factory.config.BeanPostProcessor
@@ -101,7 +103,7 @@ internal class LsdExchangeFilter(
         val parent: String?,
         val original: ClientRequest,
     ) {
-        val id = SpringScenarios.newId()
+        val id = CallIds.newId()
         private val started = Instant.now()
         private val t0 = System.nanoTime()
         private val requested = AtomicBoolean()
@@ -122,7 +124,7 @@ internal class LsdExchangeFilter(
                         .builder(InteractionKind.REQUEST, caller, target, "${original.method().name()} ${uri.rawPath.ifEmpty { "/" }}$query")
                         .interactionId(id)
                         .trace(Trace(scenario.correlationId, id, parent))
-                        .source(SpringScenarios.SOURCE)
+                        .source(CallIds.SOURCE)
                         .startedAt(started)
                         .data(body?.let { if (overflowed) Bodies.head(it, sent.contentType?.toString()) else Bodies.read(it, sent.contentType?.toString()) })
                         .headers(flatten(sent))
@@ -137,7 +139,7 @@ internal class LsdExchangeFilter(
             val headers = response.headers().asHttpHeaders()
             val type = headers.contentType?.toString()
             // An event stream is summarised as it is read: how many events, and the first few.
-            val sse = if (Streams.isEventStream(type)) SseTap() else null
+            val sse = if (BodyCapture.isEventStream(type)) SseTap() else null
             val tap = BodyTap()
             val drawn = {
                 reply(code.toString(), statusLabel(code), sse?.summary() ?: tap.read(type), flatten(headers))

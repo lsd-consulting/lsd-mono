@@ -18,6 +18,13 @@ public object LsdHeaders {
     @InternalLsdApi
     public const val CALLER: String = "lsd-caller"
 
+    /**
+     * An HTTP client integration's call id, so a server integration in the same JVM can take the
+     * call over and draw it once, under the name it serves as. A contract between integrations.
+     */
+    @InternalLsdApi
+    public const val CALL: String = "lsd-call"
+
     /** The span an HTTP call was made under, so the request it starts nests under the one being served. */
     @InternalLsdApi
     public const val PARENT_SPAN: String = "lsd-parent-span"

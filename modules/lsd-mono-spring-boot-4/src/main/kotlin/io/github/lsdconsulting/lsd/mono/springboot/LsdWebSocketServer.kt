@@ -2,6 +2,7 @@ package io.github.lsdconsulting.lsd.mono.springboot
 
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.WsDrawer
 import io.github.lsdconsulting.lsd.mono.springboot.SpringScenarios.guarded
 import org.springframework.beans.factory.config.BeanPostProcessor
 import org.springframework.core.env.Environment
@@ -30,7 +31,7 @@ internal class LsdWebSocketPostProcessor(
     private val env: Environment,
 ) : BeanPostProcessor {
     private val names by lazy { ParticipantNames(env) }
-    private val shown by lazy { WsDrawing.shown(env) }
+    private val shown by lazy { SpringWs.shown(env) }
 
     override fun postProcessAfterInitialization(
         bean: Any,
@@ -173,7 +174,7 @@ internal class LsdWebSocketHandler(
     private fun open(session: WebSocketSession): DrawnSession? {
         val call = session.attributes[WsCall.ATTRIBUTE] as? WsCall ?: return null
         if (!SpringScenarios.isRunning(call.scenario)) return null
-        val drawn = DrawnSession(session, call, WsDrawing(call.scenario, names.app, shown), names.app, frames)
+        val drawn = DrawnSession(session, call, wsDrawing(call.scenario, names.app, shown), names.app, frames)
         session.attributes[DrawnSession.ATTRIBUTE] = drawn
         if (!frames) Stomp.opened(session.id, drawn)
         return drawn
@@ -187,7 +188,7 @@ internal class LsdWebSocketHandler(
 internal class DrawnSession(
     session: WebSocketSession,
     val call: WsCall,
-    val drawing: WsDrawing,
+    val drawing: WsDrawer,
     val app: String,
     private val frames: Boolean,
 ) : WebSocketSessionDecorator(session) {

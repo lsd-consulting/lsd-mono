@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.springboot
 
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import org.springframework.core.env.ConfigurableEnvironment
 import org.springframework.core.env.EnumerablePropertySource
 import org.springframework.core.env.Environment
@@ -65,7 +66,7 @@ internal class ParticipantNames(
     }
 
     companion object {
-        const val DEFAULT_CLIENT: String = "Client"
+        const val DEFAULT_CLIENT: String = CallIds.DEFAULT_CLIENT
 
         private val schemes = listOf("http://", "https://", "ws://", "wss://")
 

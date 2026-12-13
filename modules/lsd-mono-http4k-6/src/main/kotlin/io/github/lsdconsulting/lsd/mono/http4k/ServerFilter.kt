@@ -4,6 +4,7 @@ import io.github.lsdconsulting.lsd.mono.http4k.Calls.guarded
 import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import org.http4k.core.Filter
 import org.http4k.core.HttpHandler
 import org.http4k.core.Request
@@ -39,7 +40,7 @@ internal class ServerFilter(
                     .builder(InteractionKind.REQUEST, inbound.caller, app, Calls.label(request))
                     .interactionId(inbound.id)
                     .trace(Trace(inbound.scenario.correlationId, inbound.id, inbound.parent))
-                    .source(Calls.SOURCE)
+                    .source(CallIds.SOURCE)
                     .startedAt(started)
                     .data(sent.data)
                     .headers(Calls.headers(request))
@@ -56,14 +57,14 @@ internal class ServerFilter(
             try {
                 next(sent.message)
             } catch (e: Throwable) {
-                reply(inbound, Calls.elapsedMs(t0), "error", e.javaClass.simpleName, e.toString(), null)
+                reply(inbound, CallIds.elapsedMs(t0), "error", e.javaClass.simpleName, e.toString(), null)
                 throw e
             } finally {
                 binding.close()
                 Calls.serving.set(previousServing)
                 Calls.pendingHere.set(previousPending)
             }
-        val durationMs = Calls.elapsedMs(t0)
+        val durationMs = CallIds.elapsedMs(t0)
         val headers = guarded(null) { Calls.headers(response) }
         // A streamed reply is drawn once it has been read (see Bodies), so it is never held up.
         return Bodies.capture(response) { data ->
@@ -84,7 +85,7 @@ internal class ServerFilter(
                 .builder(InteractionKind.RESPONSE, app, inbound.caller, label)
                 .status(status)
                 .replyTo(inbound.id)
-                .source(Calls.SOURCE)
+                .source(CallIds.SOURCE)
                 .durationMs(durationMs)
                 .data(data)
                 .headers(headers)
