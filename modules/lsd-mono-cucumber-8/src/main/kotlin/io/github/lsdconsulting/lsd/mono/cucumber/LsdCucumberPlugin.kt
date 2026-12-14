@@ -81,7 +81,7 @@ public class LsdCucumberPlugin : ConcurrentEventListener {
     private var splitByStep: Boolean = false
 
     override fun setEventPublisher(publisher: EventPublisher) {
-        splitByStep = LsdProperties.cucumberSplitBySteps()
+        splitByStep = CucumberProperties.splitBySteps()
         publisher.registerHandlerFor(TestRunStarted::class.java) { reset() }
         publisher.registerHandlerFor(TestSourceParsed::class.java, ::onTestSourceParsed)
         publisher.registerHandlerFor(TestCaseStarted::class.java, ::onTestCaseStarted)

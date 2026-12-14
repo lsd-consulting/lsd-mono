@@ -126,9 +126,9 @@ public class LsdExtension : BeforeAllCallback, BeforeEachCallback, InvocationInt
      */
     private fun testSource(context: ExtensionContext): String? =
         runCatching {
-            if (!LsdProperties.junitShowSource()) return null
+            if (!JunitProperties.showSource()) return null
             val method = context.testMethod.orElse(null) ?: return null
-            TestSource.of(method.declaringClass, method, LsdProperties.junitSourceRoots())
+            TestSource.of(method.declaringClass, method, JunitProperties.sourceRoots())
         }.getOrNull()
 
     /** An [LsdScenario] parameter of a test, `@BeforeEach` or `@AfterEach` method. */

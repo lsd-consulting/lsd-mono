@@ -136,7 +136,7 @@ class LsdCucumberPluginOutcomesTest {
 
     @Test
     fun `splitBySteps starts a section at each step and none at a hook`() {
-        System.setProperty(LsdProperties.CUCUMBER_SPLIT_BY_STEPS, "true")
+        System.setProperty(CucumberProperties.SPLIT_BY_STEPS, "true")
 
         val hooked = runOutcomes().getValue("hooked")
 
@@ -155,7 +155,7 @@ class LsdCucumberPluginOutcomesTest {
 
     @Test
     fun `splitBySteps gives no section to a step skipped after a failure`() {
-        System.setProperty(LsdProperties.CUCUMBER_SPLIT_BY_STEPS, "true")
+        System.setProperty(CucumberProperties.SPLIT_BY_STEPS, "true")
 
         val scenarios = runOutcomes()
 
