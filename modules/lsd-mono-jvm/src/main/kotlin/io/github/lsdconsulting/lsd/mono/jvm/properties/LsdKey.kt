@@ -3,7 +3,8 @@ package io.github.lsdconsulting.lsd.mono.jvm.properties
 import io.github.lsdconsulting.lsd.mono.jvm.ExperimentalLsdStudioApi
 
 /**
- * Every property lsd-mono reads, with its default: the one place they are defined. The table in the lsd-mono-jvm README documents the same rows, and
+ * Every property core reads, with its default: the one place they are defined. The JUnit and Cucumber
+ * integrations own their own keys (`JunitProperties`, `CucumberProperties`) and read them through [LsdLookup]. The table in the lsd-mono-jvm README documents the same rows, and
  * `LsdPropertiesTest` fails when the two differ.
  *
  * A key is looked up in each source in turn (see [LsdConfig]: system property, environment
@@ -22,9 +23,6 @@ internal enum class LsdKey(
     GENERATED_AT(LsdProperties.GENERATED_AT, null),
     USAGE_PING(LsdProperties.USAGE_PING, "true"),
     REPORT_ASSETS(LsdProperties.REPORT_ASSETS, "inline"),
-    CUCUMBER_SPLIT_BY_STEPS(LsdProperties.CUCUMBER_SPLIT_BY_STEPS, "false"),
-    JUNIT_SHOW_SOURCE(LsdProperties.JUNIT_SHOW_SOURCE, "true"),
-    JUNIT_SOURCE_ROOT(LsdProperties.JUNIT_SOURCE_ROOT, null),
     PAYLOAD_MAX_DEPTH(LsdProperties.PAYLOAD_MAX_DEPTH, "32"),
     PAYLOAD_MAX_STRING_LENGTH(LsdProperties.PAYLOAD_MAX_STRING_LENGTH, "100000"),
     PAYLOAD_MAX_ITEMS(LsdProperties.PAYLOAD_MAX_ITEMS, "1000"),

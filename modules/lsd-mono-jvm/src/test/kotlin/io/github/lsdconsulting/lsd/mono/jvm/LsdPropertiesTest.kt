@@ -2,6 +2,7 @@ package io.github.lsdconsulting.lsd.mono.jvm
 
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ScenarioError
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdKey
+import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdLookup
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.report.html.ReportAssets
@@ -58,17 +59,55 @@ class LsdPropertiesTest {
                 .map { line -> line.split('|').map { it.trim().removeSurrounding("`") } }
                 .filter { it.size == 5 }
                 .map { it[1] to it[2].takeUnless { cell -> cell == "unset" } }
-        assertEquals(LsdKey.entries.map { it.key to it.default }, rows)
+        // The integrations' own keys sit between lsd.mono.report.assets and lsd.mono.payload.maxDepth.
+        val core = LsdKey.entries.map { it.key to it.default }
+        val at = core.indexOf(LsdProperties.PAYLOAD_MAX_DEPTH to "32")
+        val integrationKeys =
+            listOf(
+                "lsd.mono.cucumber.splitBySteps" to "false",
+                "lsd.mono.junit.showSource" to "true",
+                "lsd.mono.junit.sourceRoot" to null,
+            )
+        assertEquals(core.take(at) + integrationKeys + core.drop(at), rows)
     }
 
     @Test
-    fun `the integration reader follows its key`() {
-        System.clearProperty(LsdProperties.CUCUMBER_SPLIT_BY_STEPS)
-        @OptIn(InternalLsdApi::class)
-        assertFalse(LsdProperties.cucumberSplitBySteps())
-        System.setProperty(LsdProperties.CUCUMBER_SPLIT_BY_STEPS, "true")
-        @OptIn(InternalLsdApi::class)
-        assertTrue(LsdProperties.cucumberSplitBySteps())
+    @OptIn(InternalLsdApi::class)
+    fun `lookup reads a key an integration owns, from the same sources, else its default`() {
+        val key = "lsd.mono.test.integrationKey"
+        System.clearProperty(key)
+        assertEquals("dflt", LsdLookup.lookup(key, "dflt"))
+        assertEquals(null, LsdLookup.lookup(key, null))
+        System.setProperty(key, "set")
+        try {
+            assertEquals("set", LsdLookup.lookup(key, "dflt"))
+        } finally {
+            System.clearProperty(key)
+        }
+    }
+
+    @Test
+    @OptIn(InternalLsdApi::class)
+    fun `boolean reads an integration's key with core's boolean rules and its default`() {
+        val key = "lsd.mono.test.integrationFlag"
+        System.clearProperty(key)
+        assertTrue(LsdLookup.boolean(key, default = true))
+        assertFalse(LsdLookup.boolean(key, default = false))
+        try {
+            listOf("true", "YES", " on ", "1").forEach {
+                System.setProperty(key, it)
+                assertTrue(LsdLookup.boolean(key, default = false), it)
+            }
+            listOf("false", "No", "OFF", "0").forEach {
+                System.setProperty(key, it)
+                assertFalse(LsdLookup.boolean(key, default = true), it)
+            }
+            System.setProperty(key, "maybe")
+            assertTrue(LsdLookup.boolean(key, default = true), "not a boolean: the default")
+            assertFalse(LsdLookup.boolean(key, default = false), "not a boolean: the default")
+        } finally {
+            System.clearProperty(key)
+        }
     }
 
     @Test
@@ -84,24 +123,6 @@ class LsdPropertiesTest {
             assertEquals(ReportAssets.INLINE, LsdProperties.reportAssets(), "an unknown value keeps the default")
         } finally {
             System.clearProperty(LsdProperties.REPORT_ASSETS)
-        }
-    }
-
-    @Test
-    @OptIn(InternalLsdApi::class)
-    fun `the junit source readers follow their keys`() {
-        System.clearProperty(LsdProperties.JUNIT_SHOW_SOURCE)
-        System.clearProperty(LsdProperties.JUNIT_SOURCE_ROOT)
-        try {
-            assertTrue(LsdProperties.junitShowSource())
-            assertEquals(emptyList<String>(), LsdProperties.junitSourceRoots())
-            System.setProperty(LsdProperties.JUNIT_SHOW_SOURCE, "off")
-            System.setProperty(LsdProperties.JUNIT_SOURCE_ROOT, " src/it/kotlin, ,src/it/java ")
-            assertFalse(LsdProperties.junitShowSource())
-            assertEquals(listOf("src/it/kotlin", "src/it/java"), LsdProperties.junitSourceRoots())
-        } finally {
-            System.clearProperty(LsdProperties.JUNIT_SHOW_SOURCE)
-            System.clearProperty(LsdProperties.JUNIT_SOURCE_ROOT)
         }
     }
 

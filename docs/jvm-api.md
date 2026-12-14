@@ -542,8 +542,8 @@ The public API of each module is checked against an ABI dump in every build. Mem
 `-opt-in=io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi`, and an integration module must be
 the same lsd-mono version as lsd-mono-jvm. Today they are `LsdContext.runningScenario`,
 `LsdContext.completeReport(title, reportKey, source, …)`, `LsdContext.reportTitle`, `LsdHeaders.CALLER`,
-`LsdHeaders.PARENT_SPAN`, `LsdProperties.useConfigurationSource` and
-`LsdProperties.cucumberSplitBySteps`. Java callers see no opt-in check, so the same rule applies:
+`LsdHeaders.PARENT_SPAN`, `LsdProperties.useConfigurationSource`,
+`LsdLookup.lookup` and `LsdLookup.boolean`. Java callers see no opt-in check, so the same rule applies:
 do not call them. `LsdHeaders.CALLER` and `LsdHeaders.PARENT_SPAN` are also a wire contract
 between services under test: their header names stay stable across versions even though the
 Kotlin members may move.
