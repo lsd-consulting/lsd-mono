@@ -1,6 +1,6 @@
 // Sequence diagram rows: header, the painted window, and one SVG row per event.
 import type { MessageEvent, Participant, Scenario } from '../../types'
-import { truncateLabel } from '../../ui/format'
+import { truncateLabel } from '../format'
 import {
   TOUCH_HIT_CSS,
   focusableNeighbors,

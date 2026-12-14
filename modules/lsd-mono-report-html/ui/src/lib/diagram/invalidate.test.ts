@@ -6,7 +6,7 @@ import { createInvalidator, flushDiagramPaints, type DiagramPainters } from './i
 import { setPayloadLoader, setPayloadSlicer } from './payload-find'
 import { forgetDiagrams } from './state'
 import { untimed } from '../report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from '../format'
 
 function fakePainters() {
   const calls: string[] = []

@@ -1,14 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import {
-  DEFAULT_LABEL_MAX_CHARS,
-  formatGeneratedAt,
-  histSegmentHtml,
-  statusDotHtml,
-  statusGlyph,
-  topbarTitleText,
-  truncateLabel,
-} from './format'
+import { DEFAULT_LABEL_MAX_CHARS, formatGeneratedAt, statusGlyph, topbarTitleText, truncateLabel } from '../lib/format'
+import { histSegmentHtml, statusDotHtml } from './format'
 
 describe('statusGlyph (#158)', () => {
   it('gives each status its own glyph, the error one matching the diagram mark', () => {

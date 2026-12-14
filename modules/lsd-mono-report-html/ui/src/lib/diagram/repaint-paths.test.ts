@@ -12,7 +12,7 @@ import { SEARCH_REVEAL_DELAY_MS } from './search-reveal'
 import { diagramState, forgetDiagrams } from './state'
 import { refitDiagram } from './zoom'
 import { untimed } from '../report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from '../format'
 
 let n = 0
 function scenario(messages: number): Scenario {

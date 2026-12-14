@@ -4,7 +4,7 @@ import type { DiagramEvent, Participant, Scenario } from '../types'
 import { COL_GAP, HEADER_BLOCK_H, LEFT_PAD, NOTE_CARD_W } from './layout'
 import { bindDiagramScroll, diagramPads, renderDiagramHtml, syncDiagramWindow } from './sequence-diagram'
 import { untimed } from './report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from './format'
 
 const lane = (i: number) => LEFT_PAD + i * COL_GAP
 

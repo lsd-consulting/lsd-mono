@@ -6,7 +6,7 @@ import { setPayloadLoader, setPayloadSlicer } from './payload-find'
 import { diagramState, forgetDiagrams } from './state'
 import { flushDiagramPaints } from './invalidate'
 import { untimed } from '../report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from '../format'
 
 function scenario(withPayloads = true): Scenario {
   return {

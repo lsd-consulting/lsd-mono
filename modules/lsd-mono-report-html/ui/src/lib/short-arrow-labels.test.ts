@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { DiagramEvent, Participant } from '../types'
 import { ACT_W, COL_GAP, LEFT_PAD, layoutRows } from './layout'
 import { renderRowSvg } from './sequence-diagram'
-import { DEFAULT_LABEL_MAX_CHARS } from '../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from './format'
 
 const lane = (i: number) => LEFT_PAD + i * COL_GAP
 
