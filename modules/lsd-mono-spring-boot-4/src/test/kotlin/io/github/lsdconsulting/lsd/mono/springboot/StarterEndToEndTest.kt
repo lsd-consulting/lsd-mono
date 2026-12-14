@@ -1,6 +1,7 @@
 package io.github.lsdconsulting.lsd.mono.springboot
 
 import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
+import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.jvm.testing.ReportJson
 import io.github.lsdconsulting.lsd.mono.jvm.testing.ScenarioJson
@@ -13,6 +14,7 @@ import io.github.lsdconsulting.lsd.mono.springboot.fixture.KafkaRecordListenerFi
 import io.github.lsdconsulting.lsd.mono.springboot.fixture.KafkaSendFailureFixture
 import io.github.lsdconsulting.lsd.mono.springboot.fixture.KafkaShopFixture
 import io.github.lsdconsulting.lsd.mono.springboot.fixture.MvcStreamsFixture
+import io.github.lsdconsulting.lsd.mono.springboot.fixture.OutcomesFixture
 import io.github.lsdconsulting.lsd.mono.springboot.fixture.OwnClientsFixture
 import io.github.lsdconsulting.lsd.mono.springboot.fixture.OwnKafkaBatchListenerFixture
 import io.github.lsdconsulting.lsd.mono.springboot.fixture.OwnKafkaShopFixture
@@ -272,6 +274,24 @@ class StarterEndToEndTest {
         assertEquals("error", failed.status, failed.json)
         assertTrue(failed.error.toString().contains("expected to fail"), failed.json)
         assertTrue("POST /quotes" in failed.labels, "what ran before the failure is still drawn")
+    }
+
+    @Test
+    fun `a failed and an aborted test leave the stack out when stack traces are hidden`() {
+        System.setProperty(LsdProperties.HIDE_STACKTRACE, "true")
+        try {
+            execute(OutcomesFixture::class.java)
+        } finally {
+            System.clearProperty(LsdProperties.HIDE_STACKTRACE)
+        }
+
+        val report = ReportJson.read(tempDir.listDirectoryEntries("*-report.json").single())
+        val failed = report.scenario("outcomes fixture: fails")
+        assertEquals("error", failed.status, failed.json)
+        assertEquals(HIDDEN, failed.error?.get("stack"), failed.json)
+        val aborted = report.scenario("outcomes fixture: aborts")
+        assertEquals("aborted", aborted.status, aborted.json)
+        assertEquals(HIDDEN, aborted.error?.get("stack"), aborted.json)
     }
 
     @Test
@@ -666,3 +686,5 @@ class StarterEndToEndTest {
         return listener.summary
     }
 }
+
+private const val HIDDEN = "[Displaying the stacktrace was disabled or no cause was provided]"

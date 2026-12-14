@@ -1,8 +1,5 @@
 package io.github.lsdconsulting.lsd.mono.jvm.domain
 
-import io.github.lsdconsulting.lsd.mono.jvm.PairingSource
-import io.github.lsdconsulting.lsd.mono.jvm.Timing
-
 internal fun SequenceEvent.isCall() = this is Message && type == MessageType.SYNCHRONOUS
 
 internal fun SequenceEvent.isReply() = this is Message && type == MessageType.SYNCHRONOUS_RESPONSE

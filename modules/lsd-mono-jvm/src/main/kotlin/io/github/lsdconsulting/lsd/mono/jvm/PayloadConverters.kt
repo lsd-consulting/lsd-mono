@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.jvm
 
+import io.github.lsdconsulting.lsd.mono.jvm.domain.describe
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdKey
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
 import java.lang.reflect.Field

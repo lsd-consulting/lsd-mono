@@ -7,10 +7,10 @@ import com.networknt.schema.SchemaRegistryConfig
 import com.networknt.schema.SpecificationVersion
 import io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi
 import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
-import io.github.lsdconsulting.lsd.mono.jvm.Timing
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ParticipantType
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ScenarioError
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Status
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Timing
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.report.model.testing.Json

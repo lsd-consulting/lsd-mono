@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.lsdconsulting.lsd.mono.jvm.domain.MessageType;
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Timing;
 import io.github.lsdconsulting.lsd.mono.jvm.testing.IsolatedContextKt;
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Participant;
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ParticipantType;
@@ -75,9 +76,9 @@ class ValueTypesJavaTest {
         ScenarioError given = ScenarioError.of("Failed", "boom", null);
         assertEquals(given, ScenarioError.of("Failed", "boom", null));
         assertNull(given.getStack());
-        ScenarioError fromThrowable = ScenarioError.of("Failed", (Throwable) null);
+        ScenarioError fromThrowable = ScenarioError.of("Failed", (Throwable) null, false);
         assertEquals("", fromThrowable.getMessage());
-        ScenarioError ambiguousNull = ScenarioError.of("Failed", null);
+        ScenarioError ambiguousNull = ScenarioError.of("Failed", null, true);
         assertEquals(fromThrowable, ambiguousNull);
     }
 

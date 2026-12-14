@@ -4,9 +4,9 @@ import io.github.lsdconsulting.lsd.mono.http4k.Calls.guarded
 import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
-import io.github.lsdconsulting.lsd.mono.jvm.Trace
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.WsDrawer
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Trace
 import org.http4k.core.Request
 import org.http4k.routing.WsResponseWithContext
 import org.http4k.websocket.Websocket

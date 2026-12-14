@@ -65,6 +65,18 @@ class LsdCucumberPluginOutcomesTest {
     }
 
     @Test
+    fun `a failure leaves its stack out when stack traces are hidden`() {
+        System.setProperty(LsdProperties.HIDE_STACKTRACE, "true")
+        try {
+            val failed = runOutcomes().getValue("fails")
+            assertEquals("error", failed.status, failed.json)
+            assertEquals(HIDDEN, failed.error?.get("stack"), failed.json)
+        } finally {
+            System.clearProperty(LsdProperties.HIDE_STACKTRACE)
+        }
+    }
+
+    @Test
     fun `a scenario that did not pass says why under its description`() {
         val errors = runOutcomes().mapValues { (_, scenario) -> errorOf(scenario) }
 
@@ -187,3 +199,5 @@ class LsdCucumberPluginOutcomesTest {
             }
         }
 }
+
+private const val HIDDEN = "[Displaying the stacktrace was disabled or no cause was provided]"

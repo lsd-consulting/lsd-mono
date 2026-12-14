@@ -4,8 +4,8 @@ import io.github.lsdconsulting.lsd.mono.http4k.Calls.guarded
 import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
-import io.github.lsdconsulting.lsd.mono.jvm.Trace
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Trace
 import org.http4k.core.Headers
 import org.http4k.core.Method
 import org.http4k.core.Request

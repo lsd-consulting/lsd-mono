@@ -1,5 +1,7 @@
 package io.github.lsdconsulting.lsd.mono.jvm
 
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Trace
+import io.github.lsdconsulting.lsd.mono.jvm.domain.describe
 import java.time.Instant
 
 /** What an ingested [Interaction] is. */

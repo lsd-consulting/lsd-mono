@@ -150,17 +150,17 @@ public object LsdProperties {
     /** Whether reports let their page send the usage ping ([USAGE_PING]); an unrecognised value keeps it on. */
     internal fun usagePing(): Boolean = LsdKey.USAGE_PING.boolean()
 
-    internal fun clockOrdering(): io.github.lsdconsulting.lsd.mono.jvm.ClockOrdering {
+    internal fun clockOrdering(): io.github.lsdconsulting.lsd.mono.jvm.domain.ClockOrdering {
         val raw = LsdKey.TIMING_ORDER_BY_STARTED_AT.value()
         return when (raw?.trim()?.lowercase()) {
-            "source", "same_source", "true", "yes", "on", "1" -> io.github.lsdconsulting.lsd.mono.jvm.ClockOrdering.SAME_SOURCE
-            "all", "all_sources" -> io.github.lsdconsulting.lsd.mono.jvm.ClockOrdering.ALL_SOURCES
-            "false", "off", "no", "0" -> io.github.lsdconsulting.lsd.mono.jvm.ClockOrdering.OFF
+            "source", "same_source", "true", "yes", "on", "1" -> io.github.lsdconsulting.lsd.mono.jvm.domain.ClockOrdering.SAME_SOURCE
+            "all", "all_sources" -> io.github.lsdconsulting.lsd.mono.jvm.domain.ClockOrdering.ALL_SOURCES
+            "false", "off", "no", "0" -> io.github.lsdconsulting.lsd.mono.jvm.domain.ClockOrdering.OFF
             else -> {
                 LsdConfig.warnOnce(TIMING_ORDER_BY_STARTED_AT, raw.toString()) {
                     "LSD: '$raw' is not valid for $TIMING_ORDER_BY_STARTED_AT, so 'source' is used. Use false, source or all."
                 }
-                io.github.lsdconsulting.lsd.mono.jvm.ClockOrdering.SAME_SOURCE
+                io.github.lsdconsulting.lsd.mono.jvm.domain.ClockOrdering.SAME_SOURCE
             }
         }
     }

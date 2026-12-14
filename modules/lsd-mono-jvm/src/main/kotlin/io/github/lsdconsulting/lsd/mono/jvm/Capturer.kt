@@ -1,5 +1,6 @@
 package io.github.lsdconsulting.lsd.mono.jvm
 
+import io.github.lsdconsulting.lsd.mono.jvm.domain.CallRef
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Delay
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Divider
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Lifeline
@@ -11,6 +12,8 @@ import io.github.lsdconsulting.lsd.mono.jvm.domain.NoteSide
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Section
 import io.github.lsdconsulting.lsd.mono.jvm.domain.SequenceEvent
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Spacer
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Timing
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Trace
 import java.time.Instant
 
 /**

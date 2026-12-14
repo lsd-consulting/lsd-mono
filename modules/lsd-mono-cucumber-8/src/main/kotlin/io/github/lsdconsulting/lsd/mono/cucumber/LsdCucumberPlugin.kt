@@ -194,7 +194,7 @@ public class LsdCucumberPlugin : ConcurrentEventListener {
 
         fun lines(vararg parts: String?) = parts.filterNotNull().joinToString("\n").ifEmpty { "No reason given" }
         return when (result.status) {
-            CucumberStatus.FAILED -> result.error?.let { ScenarioError.of("Failed", it) }
+            CucumberStatus.FAILED -> result.error?.let { LsdContext.instance.scenarioError("Failed", it) }
             CucumberStatus.PENDING -> ScenarioError.of("Pending", lines(message, step), null)
             CucumberStatus.SKIPPED -> ScenarioError.of("Skipped", lines(message, step), null)
             CucumberStatus.AMBIGUOUS -> ScenarioError.of("Ambiguous step", lines(message, step), null)

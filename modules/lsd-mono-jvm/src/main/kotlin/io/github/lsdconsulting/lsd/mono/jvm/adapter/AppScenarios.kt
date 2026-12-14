@@ -6,6 +6,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ScenarioError
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Status
+import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
 import java.io.IOException
 
 /**
@@ -93,7 +94,9 @@ public object AppScenarios {
         return when {
             outcome.cancelled || (failure != null && gone(failure, wentAway)) -> Verdict(WENT_AWAY, Status.WARN)
             failure != null ->
-                unwrapped(failure, unwrap).let { cause -> Verdict(null, Status.ERROR, ScenarioError.of(cause.javaClass.simpleName, cause)) }
+                unwrapped(failure, unwrap).let { cause ->
+                    Verdict(null, Status.ERROR, ScenarioError.of(cause.javaClass.simpleName, cause, LsdProperties.hideStacktrace()))
+                }
             status != null && status >= SERVER_ERROR ->
                 Verdict(null, Status.ERROR, ScenarioError.of("Server error", "The app replied ${statusLabel(status)}", null))
             outcome.closedEarly -> Verdict(CUT_SHORT, Status.WARN)

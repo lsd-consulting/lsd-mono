@@ -4,6 +4,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.InternalLsdApi
 import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ScenarioError
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Status
+import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.jvm.testing.ReportJson
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -109,43 +110,54 @@ class AppScenariosTest {
     // Failures
 
     @Test
+    fun `a failure leaves its stack out when stack traces are hidden`() {
+        val failure = IllegalStateException("boom")
+        System.setProperty(LsdProperties.HIDE_STACKTRACE, "true")
+        try {
+            assertError(verdict(failure = failure), ScenarioError("IllegalStateException", "boom", ScenarioError.HIDDEN_STACK))
+        } finally {
+            System.clearProperty(LsdProperties.HIDE_STACKTRACE)
+        }
+    }
+
+    @Test
     fun `a failure is an error named for its class, whatever the status was`() {
         val failure = IllegalStateException("boom")
-        assertError(verdict(failure = failure), ScenarioError.of("IllegalStateException", failure))
-        assertError(verdict(failure = failure, status = 200), ScenarioError.of("IllegalStateException", failure))
-        assertError(verdict(failure = failure, status = 503), ScenarioError.of("IllegalStateException", failure))
+        assertError(verdict(failure = failure), ScenarioError.of("IllegalStateException", failure, false))
+        assertError(verdict(failure = failure, status = 200), ScenarioError.of("IllegalStateException", failure, false))
+        assertError(verdict(failure = failure, status = 503), ScenarioError.of("IllegalStateException", failure, false))
     }
 
     @Test
     fun `a failure names the exception inside its wrappers`() {
         val root = IllegalStateException("boom")
         val wrapped = Wrapper("Request processing failed", Wrapper("again", root))
-        assertError(verdict(failure = wrapped, unwrap = isWrapper), ScenarioError.of("IllegalStateException", root))
+        assertError(verdict(failure = wrapped, unwrap = isWrapper), ScenarioError.of("IllegalStateException", root, false))
     }
 
     @Test
     fun `with no wrapper known a failure is named as it is`() {
         val wrapped = Wrapper("Request processing failed", IllegalStateException("boom"))
-        assertError(verdict(failure = wrapped), ScenarioError.of("Wrapper", wrapped))
+        assertError(verdict(failure = wrapped), ScenarioError.of("Wrapper", wrapped, false))
     }
 
     @Test
     fun `unwrapping stops at the first exception that is not a wrapper`() {
         val inner = IllegalArgumentException("inner", IllegalStateException("root"))
         val wrapped = Wrapper("outer", inner)
-        assertError(verdict(failure = wrapped, unwrap = isWrapper), ScenarioError.of("IllegalArgumentException", inner))
+        assertError(verdict(failure = wrapped, unwrap = isWrapper), ScenarioError.of("IllegalArgumentException", inner, false))
     }
 
     @Test
     fun `a wrapper with no cause is the error itself`() {
         val lone = Wrapper("nothing inside")
-        assertError(verdict(failure = lone, unwrap = isWrapper), ScenarioError.of("Wrapper", lone))
+        assertError(verdict(failure = lone, unwrap = isWrapper), ScenarioError.of("Wrapper", lone, false))
     }
 
     @Test
     fun `a wrapper that is its own cause is the error itself`() {
         val loop = selfCaused()
-        assertError(verdict(failure = loop, unwrap = { true }), ScenarioError.of(loop.javaClass.simpleName, loop))
+        assertError(verdict(failure = loop, unwrap = { true }), ScenarioError.of(loop.javaClass.simpleName, loop, false))
     }
 
     @Test
@@ -164,7 +176,7 @@ class AppScenariosTest {
         val levels = mutableListOf<Throwable>(root)
         repeat(10) { levels += Wrapper("level $it", levels.last()) }
         // levels[10] is the outermost; eight unwraps reach levels[2].
-        assertError(verdict(failure = levels[10], unwrap = isWrapper), ScenarioError.of("Wrapper", levels[2]))
+        assertError(verdict(failure = levels[10], unwrap = isWrapper), ScenarioError.of("Wrapper", levels[2], false))
     }
 
     @Test
@@ -172,7 +184,7 @@ class AppScenariosTest {
         val root = IllegalStateException("root")
         var failure: Throwable = root
         repeat(8) { failure = Wrapper("level $it", failure) }
-        assertError(verdict(failure = failure, unwrap = isWrapper), ScenarioError.of("IllegalStateException", root))
+        assertError(verdict(failure = failure, unwrap = isWrapper), ScenarioError.of("IllegalStateException", root, false))
     }
 
     // The caller went away
@@ -195,7 +207,7 @@ class AppScenariosTest {
     @Test
     fun `the same failure is an error when the adapter does not know it as the caller going`() {
         val failure = Gone("gone")
-        assertError(verdict(failure = failure), ScenarioError.of("Gone", failure))
+        assertError(verdict(failure = failure), ScenarioError.of("Gone", failure, false))
     }
 
     @Test
@@ -259,13 +271,13 @@ class AppScenariosTest {
     @Test
     fun `an IO failure for any other reason is an error`() {
         val failure = IOException("disk full")
-        assertError(verdict(failure = failure), ScenarioError.of("IOException", failure))
+        assertError(verdict(failure = failure), ScenarioError.of("IOException", failure, false))
     }
 
     @Test
     fun `those words in an exception that is not an IO one are not the caller going`() {
         val failure = IllegalStateException("Broken pipe")
-        assertError(verdict(failure = failure), ScenarioError.of("IllegalStateException", failure))
+        assertError(verdict(failure = failure), ScenarioError.of("IllegalStateException", failure, false))
     }
 
     @Test
@@ -285,7 +297,7 @@ class AppScenariosTest {
     @Test
     fun `a failure or a server error outranks a reply cut short`() {
         val failure = IllegalStateException("boom")
-        assertError(verdict(failure = failure, closedEarly = true), ScenarioError.of("IllegalStateException", failure))
+        assertError(verdict(failure = failure, closedEarly = true), ScenarioError.of("IllegalStateException", failure, false))
         assertError(verdict(status = 500, closedEarly = true), ScenarioError.of("Server error", "The app replied 500", null))
     }
 

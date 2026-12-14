@@ -1,7 +1,10 @@
 package io.github.lsdconsulting.lsd.mono.jvm
 
+import io.github.lsdconsulting.lsd.mono.jvm.domain.ClockOrdering
 import io.github.lsdconsulting.lsd.mono.jvm.domain.MessageType
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Status
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Timing
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Trace
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.report.html.testing.ReportFileNames
 import org.junit.jupiter.api.Test

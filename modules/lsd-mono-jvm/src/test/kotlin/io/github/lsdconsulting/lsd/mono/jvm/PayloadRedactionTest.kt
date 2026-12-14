@@ -4,6 +4,7 @@ import io.github.lsdconsulting.lsd.mono.jvm.PayloadConverters.Companion.REDACTED
 import io.github.lsdconsulting.lsd.mono.jvm.PayloadConverters.Limits
 import io.github.lsdconsulting.lsd.mono.jvm.PayloadConverters.Redaction
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Message
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Trace
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
 import io.github.lsdconsulting.lsd.mono.jvm.testing.LsdTestConfig
 import io.github.lsdconsulting.lsd.mono.jvm.testing.ReportJson

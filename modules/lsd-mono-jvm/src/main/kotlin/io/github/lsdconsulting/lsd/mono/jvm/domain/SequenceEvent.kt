@@ -1,7 +1,5 @@
 package io.github.lsdconsulting.lsd.mono.jvm.domain
 
-import io.github.lsdconsulting.lsd.mono.jvm.CallRef
-import io.github.lsdconsulting.lsd.mono.jvm.Trace
 import java.time.Instant
 
 /**

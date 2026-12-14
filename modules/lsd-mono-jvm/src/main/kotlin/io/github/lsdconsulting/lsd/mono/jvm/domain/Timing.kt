@@ -1,4 +1,4 @@
-package io.github.lsdconsulting.lsd.mono.jvm
+package io.github.lsdconsulting.lsd.mono.jvm.domain
 
 import java.time.Duration
 import java.time.Instant

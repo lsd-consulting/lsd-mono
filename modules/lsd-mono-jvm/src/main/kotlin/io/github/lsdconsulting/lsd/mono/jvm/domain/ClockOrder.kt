@@ -1,7 +1,5 @@
 package io.github.lsdconsulting.lsd.mono.jvm.domain
 
-import io.github.lsdconsulting.lsd.mono.jvm.ClockOrdering
-
 /**
  * Whether clock ordering may move [e]: it has a `startedAt`, is not [measured] (a measured call,
  * or the reply of one), is not opted out, and ordering is on or the event opts in.

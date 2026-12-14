@@ -4,8 +4,6 @@ import io.github.lsdconsulting.lsd.mono.jvm.CaptureBlock
 import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdContext
-import io.github.lsdconsulting.lsd.mono.jvm.Timing
-import io.github.lsdconsulting.lsd.mono.jvm.Trace
 import io.github.lsdconsulting.lsd.mono.jvm.domain.MessageType.BI_DIRECTIONAL
 import io.github.lsdconsulting.lsd.mono.jvm.domain.MessageType.LOST
 import io.github.lsdconsulting.lsd.mono.jvm.domain.NoteSide
@@ -17,6 +15,8 @@ import io.github.lsdconsulting.lsd.mono.jvm.domain.ParticipantType.PARTICIPANT
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ParticipantType.QUEUE
 import io.github.lsdconsulting.lsd.mono.jvm.domain.ScenarioError
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Status
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Timing
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Trace
 import java.time.Instant
 
 /**

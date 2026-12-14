@@ -6,11 +6,11 @@ import io.github.lsdconsulting.lsd.mono.jvm.Interaction
 import io.github.lsdconsulting.lsd.mono.jvm.InteractionKind
 import io.github.lsdconsulting.lsd.mono.jvm.LsdHeaders
 import io.github.lsdconsulting.lsd.mono.jvm.LsdScenario
-import io.github.lsdconsulting.lsd.mono.jvm.Trace
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.AppScenarios
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.BodyCapture
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.CallIds
 import io.github.lsdconsulting.lsd.mono.jvm.adapter.RequestOutcome
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Trace
 import io.github.lsdconsulting.lsd.mono.ktor.Calls.guarded
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders

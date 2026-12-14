@@ -1,6 +1,7 @@
 package io.github.lsdconsulting.lsd.mono.jvm
 
 import io.github.lsdconsulting.lsd.mono.jvm.domain.Status
+import io.github.lsdconsulting.lsd.mono.jvm.domain.Timing
 import io.github.lsdconsulting.lsd.mono.jvm.domain.formatMs
 import io.github.lsdconsulting.lsd.mono.jvm.properties.LsdProperties
 import io.github.lsdconsulting.lsd.mono.jvm.report.isErrorStatus

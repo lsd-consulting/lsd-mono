@@ -1,10 +1,5 @@
 package io.github.lsdconsulting.lsd.mono.jvm.domain
 
-import io.github.lsdconsulting.lsd.mono.jvm.Accuracy
-import io.github.lsdconsulting.lsd.mono.jvm.ClockOrdering
-import io.github.lsdconsulting.lsd.mono.jvm.OrderSource
-import io.github.lsdconsulting.lsd.mono.jvm.PairingSource
-import io.github.lsdconsulting.lsd.mono.jvm.TimingSource
 import java.time.Duration
 
 /** Per-message timing facts, keyed by event id in [ScenarioTiming.perEvent]. */
