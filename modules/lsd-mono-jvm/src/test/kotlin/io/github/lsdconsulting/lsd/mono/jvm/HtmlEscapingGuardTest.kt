@@ -1,15 +1,24 @@
 package io.github.lsdconsulting.lsd.mono.jvm
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.IOException
+import java.nio.file.AccessDeniedException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.extension
 import kotlin.io.path.invariantSeparatorsPathString
-import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 /**
  * Keeps HTML escaping in one place (#28, #30). Every module's main Kotlin is scanned:
@@ -62,6 +71,35 @@ class HtmlEscapingGuardTest {
         assertEquals(listOf(listOf("Html.text(x)"), listOf("name", "f(\"}\")")), markup.map { it.expressions })
         assertEquals(listOf(1, 2), markup.map { it.line })
         assertTrue(mainSources().any { it.first.endsWith("/report/html/ReportWriter.kt") }, "the scan found no sources")
+    }
+
+    @Test
+    fun `the scan reads only module src main Kotlin and skips hidden, build and node_modules folders`(
+        @TempDir root: Path,
+    ) {
+        for (path in listOf(
+            "modules/a/src/main/kotlin/A.kt",
+            "modules/b/src/main/kotlin/deep/B.kt",
+            "modules/a/src/test/kotlin/T.kt",
+            "modules/a/src/main/resources/R.txt",
+            "modules/a/.attach_pid123/Hidden.kt",
+            "modules/a/build/generated/G.kt",
+            "modules/a/ui/node_modules/N.kt",
+        )) {
+            root.resolve(path).also { it.parent.createDirectories() }.writeText("val x = 1")
+        }
+        val sources = mainSources(root, root.resolve("modules"))
+        assertEquals(listOf("modules/a/src/main/kotlin/A.kt", "modules/b/src/main/kotlin/deep/B.kt"), sources.map { it.first })
+        assertEquals(listOf("val x = 1", "val x = 1"), sources.map { it.second })
+        assertEquals(emptyList<Pair<String, String>>(), mainSources(root, root.resolve("no-such-modules")))
+    }
+
+    @Test
+    fun `an entry that vanishes during the walk is skipped, other walk failures are not`() {
+        val visitor = KotlinSources(Path.of("."))
+        assertEquals(FileVisitResult.CONTINUE, visitor.visitFileFailed(Path.of(".attach_pid1"), NoSuchFileException(".attach_pid1")))
+        val denied = AccessDeniedException("locked")
+        assertEquals(denied, assertThrows(IOException::class.java) { visitor.visitFileFailed(Path.of("locked"), denied) })
     }
 
     private class Allowed(
@@ -174,15 +212,60 @@ class HtmlEscapingGuardTest {
         fun mainSources(): List<Pair<String, String>> {
             var root = Path.of("").toAbsolutePath()
             while (!root.resolve("settings.gradle.kts").exists()) root = root.parent
-            return Files.walk(root.resolve("modules")).use { paths ->
-                paths
-                    .filter { it.isRegularFile() && it.extension == "kt" }
-                    .map { root.relativize(it).invariantSeparatorsPathString }
-                    .filter { MAIN_SOURCE.matches(it) }
-                    .sorted()
-                    .map { it to root.resolve(it).readText() }
-                    .toList()
-            }
+            return mainSources(root, root.resolve("modules"))
         }
+
+        fun mainSources(
+            root: Path,
+            modules: Path,
+        ): List<Pair<String, String>> =
+            KotlinSources(root)
+                .collect(modules)
+                .filter { MAIN_SOURCE.matches(it.first) }
+                .sortedBy { it.first }
+    }
+
+    /**
+     * Collects (path relative to [root], text) for every `.kt` file under a folder. Other tests and
+     * tools create and delete files under `modules/` while this runs (a JVM attach writes a transient
+     * `.attach_pid<pid>` file in its working directory), and `Files.walk` fails the whole scan when an
+     * entry disappears between being listed and being read. So the walk uses [Files.walkFileTree] and
+     * leaves out an entry that has vanished, skips hidden, `build` and `node_modules` folders, and
+     * treats a missing start folder as empty.
+     */
+    private class KotlinSources(private val root: Path) : SimpleFileVisitor<Path>() {
+        private val found = mutableListOf<Pair<String, String>>()
+
+        fun collect(start: Path): List<Pair<String, String>> {
+            if (start.exists()) Files.walkFileTree(start, this)
+            return found
+        }
+
+        override fun preVisitDirectory(
+            dir: Path,
+            attrs: BasicFileAttributes,
+        ): FileVisitResult {
+            val name = dir.fileName?.toString().orEmpty()
+            return if (name.startsWith(".") || name == "build" || name == "node_modules") FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
+        }
+
+        override fun visitFile(
+            file: Path,
+            attrs: BasicFileAttributes,
+        ): FileVisitResult {
+            if (attrs.isRegularFile && file.extension == "kt") {
+                try {
+                    found += root.relativize(file).invariantSeparatorsPathString to file.readText()
+                } catch (_: NoSuchFileException) {
+                    // Deleted after it was listed.
+                }
+            }
+            return FileVisitResult.CONTINUE
+        }
+
+        override fun visitFileFailed(
+            file: Path,
+            exc: IOException,
+        ): FileVisitResult = if (exc is NoSuchFileException) FileVisitResult.CONTINUE else throw exc
     }
 }
