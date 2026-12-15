@@ -1,4 +1,5 @@
 import { ESLint } from 'eslint'
+import tseslint from 'typescript-eslint'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 // The lib boundary in eslint.config.js (R7): src/lib uses no DOM globals or APIs and imports
@@ -10,7 +11,13 @@ let eslint
 // can take longer than vitest's 5 s default when the coverage run loads the machine. Do that once
 // here, and give the cases a longer timeout.
 beforeAll(async () => {
-  eslint = new ESLint({ cwd: new URL('..', import.meta.url).pathname })
+  // Type-aware rules are off: the boundary rules need no types, and a type-aware rule crashed on CI
+  // (a TypeError inside TypeScript while linting the import case). The project's own config still
+  // decides which files the boundary applies to.
+  eslint = new ESLint({
+    cwd: new URL('..', import.meta.url).pathname,
+    overrideConfig: [tseslint.configs.disableTypeChecked],
+  })
   await eslint.lintText('export const warm = 1\n', { filePath: 'src/lib/format.ts' })
 }, 60000)
 
