@@ -15,7 +15,7 @@ import {
 import { bindDiagramScroll, diagramView, renderDiagramHtml, syncDiagramWindow } from './sequence-diagram'
 import { flushDiagramPaints } from './diagram/invalidate'
 import { untimed } from './report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from './format'
 
 let n = 0
 /** A fresh scenario id per test: hidden state lives per scenario for the page's life. */

@@ -7,7 +7,7 @@ import { metricsPanelHtml } from './metrics'
 import { createKeyRouter } from '../lib/keys/router'
 import type { InspectorController } from './inspector'
 import { untimed } from '../lib/report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from './format'
+import { DEFAULT_LABEL_MAX_CHARS } from '../lib/format'
 /** Escape as the page's key router gives it to the side panel (#102). */
 function pressEscape(controller: InspectorController): void {
   const router = createKeyRouter(() => ({

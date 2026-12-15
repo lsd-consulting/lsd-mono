@@ -15,7 +15,7 @@ import {
 import { layoutComponents, renderComponentDiagram } from './component-diagram'
 import { componentGraph } from './component-graph'
 import { untimed } from './report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from './format'
 
 const TYPES: ParticipantType[] = ['actor', 'participant', 'database', 'queue', 'entity', 'boundary']
 const LONG = 'Customer Notification Preferences and Delivery Orchestration Service'

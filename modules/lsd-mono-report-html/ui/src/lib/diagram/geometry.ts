@@ -2,7 +2,7 @@
 // A leaf of the diagram modules: it imports none of them but shapes and state's types, so the
 // rest can all use it without an import cycle.
 import type { DiagramEvent, MessageEvent, Participant } from '../../types'
-import { truncateLabel } from '../../ui/format'
+import { truncateLabel } from '../format'
 import { messageHasPayload } from '../diagram-a11y'
 import { eventHiddenByColumns, messageLabelRect, visibleParticipants } from '../diagram-view'
 import type { Rect } from '../diagram-view'

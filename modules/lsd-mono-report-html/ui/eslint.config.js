@@ -29,6 +29,70 @@ const handRolledEscaping = [
   },
 ]
 
+/**
+ * DOM globals and APIs that src/lib must not use. Browser globals that are not the DOM, such as
+ * timers, performance, fetch, URL and CSS.escape with its fallback, are left alone.
+ */
+const DOM_GLOBALS = [
+  'window',
+  'document',
+  'navigator',
+  'location',
+  'history',
+  'localStorage',
+  'sessionStorage',
+  'getComputedStyle',
+  'matchMedia',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'MutationObserver',
+  'ResizeObserver',
+  'IntersectionObserver',
+  'customElements',
+  'DOMParser',
+  'Node',
+  'Element',
+  'HTMLElement',
+  'SVGElement',
+  'DocumentFragment',
+  'ShadowRoot',
+  'Event',
+  'CustomEvent',
+  'KeyboardEvent',
+  'MouseEvent',
+  'PointerEvent',
+]
+const DOM_GLOBAL_OBJECTS = ['window', 'document', 'globalThis']
+const DOM_PROPERTIES = ['document', 'location', 'localStorage', 'sessionStorage', 'getComputedStyle', 'matchMedia']
+const LIB_DOM_MESSAGE = 'src/lib is DOM-free: keep DOM work in src/ui, src/app, or a lib module that already does it.'
+const LIB_IMPORT_MESSAGE = 'src/lib must not import from src/ui or src/app: lib is the layer below them.'
+
+/** Existing lib modules that use the DOM. Remove an entry when its module stops using the DOM; never add one. */
+const LIB_DOM = [
+  'src/lib/component-view.ts',
+  'src/lib/component-zoom.ts',
+  'src/lib/diagram/diagram-keys.ts',
+  'src/lib/diagram/find-binding.ts',
+  'src/lib/diagram/invalidate.ts',
+  'src/lib/diagram/page-scroll.ts',
+  'src/lib/diagram/print-hooks.ts',
+  'src/lib/diagram/print-slices.ts',
+  'src/lib/diagram/search-reveal.ts',
+  'src/lib/diagram/viewport.ts',
+  'src/lib/diagram/window.ts',
+  'src/lib/diagram/zoom-controls.ts',
+  'src/lib/diagram/zoom-readout.ts',
+  'src/lib/diagram/zoom.ts',
+  'src/lib/filter/head-actions.ts',
+  'src/lib/filter/input.ts',
+  'src/lib/media.ts',
+  'src/lib/payloads.ts',
+  'src/lib/report-index.ts',
+  'src/lib/reveal.ts',
+  'src/lib/topbar-height.ts',
+  'src/lib/usage-ping.ts',
+]
+
 const SLEEP = 'No fixed sleeps in check:ux: use expect.poll, frames or expectStable (checks/ux-helpers.ts).'
 
 export default defineConfig(
@@ -60,6 +124,23 @@ export default defineConfig(
   {
     files: ['src/lib/escape.ts'],
     rules: { 'no-restricted-syntax': 'off' },
+  },
+  // lib is the pure layer under ui and app (R7): its modules use no DOM globals or APIs, and do
+  // not import from ui or app. The modules listed in LIB_DOM still touch the DOM; they are the
+  // existing exceptions, and the list only shrinks. Tests may use the DOM (happy-dom).
+  {
+    files: ['src/lib/**/*.ts'],
+    ignores: ['src/lib/**/*.test.ts', 'src/lib/**/*.test-util.ts', ...LIB_DOM],
+    rules: {
+      'no-restricted-globals': ['error', ...DOM_GLOBALS.map((name) => ({ name, message: LIB_DOM_MESSAGE }))],
+      'no-restricted-properties': [
+        'error',
+        ...DOM_GLOBAL_OBJECTS.flatMap((object) =>
+          DOM_PROPERTIES.map((property) => ({ object, property, message: LIB_DOM_MESSAGE })),
+        ),
+      ],
+      'no-restricted-imports': ['error', { patterns: [{ regex: '(^|/)(ui|app)/', message: LIB_IMPORT_MESSAGE }] }],
+    },
   },
   {
     files: ['*.config.ts', 'checks/**/*.ts', 'src/**/*.test.ts', 'src/**/*.test-util.ts'],

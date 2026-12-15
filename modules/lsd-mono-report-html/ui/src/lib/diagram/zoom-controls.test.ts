@@ -11,7 +11,7 @@ import { createKeyRouter } from '../keys/router'
 import { singleKeysEnabled } from '../../ui/shortcuts'
 import { flushDiagramPaints } from './invalidate'
 import { untimed } from '../report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from '../format'
 
 let n = 0
 /** A fresh scenario per test, [lanes] wide: views live per scenario id for the page's life. */

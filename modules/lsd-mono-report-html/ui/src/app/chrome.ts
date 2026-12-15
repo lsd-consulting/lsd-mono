@@ -19,7 +19,8 @@ import {
   sidebarToggleLabel,
   storeSidebarCollapsed,
 } from '../ui/sidebar'
-import { histSegmentHtml, statusGlyph, statusLabel, topbarTitleText } from '../ui/format'
+import { statusGlyph, statusLabel, topbarTitleText } from '../lib/format'
+import { histSegmentHtml } from '../ui/format'
 import { bindStatusLegend, statusDefinitionId, statusLegendHtml } from '../ui/status-legend'
 import { cssEscape, escapeAttr, escapeHtml } from '../lib/escape'
 import { bindExampleIntro, exampleIntroHtml, showExampleIntro } from '../ui/example-intro'

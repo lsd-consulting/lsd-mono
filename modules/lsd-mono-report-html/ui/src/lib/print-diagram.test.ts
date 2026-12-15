@@ -4,7 +4,7 @@ import type { Scenario } from '../types'
 import { HEADER_BLOCK_H } from './layout'
 import { PRINT_MAX_UPSCALE, bindDiagramScroll, renderDiagramHtml, syncDiagramWindow } from './sequence-diagram'
 import { untimed } from './report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from './format'
 
 /** Long enough that the screen window paints only some of the rows. */
 const scenario: Scenario = {

@@ -1,7 +1,8 @@
 import { escapeAttr, escapeHtml } from '../lib/escape'
 import { visibleScenarios, type IndexManifest, type IndexReport, type IndexScenario } from '../lib/report-index'
 import type { Status } from '../types'
-import { statusDotHtml, statusLabel } from './format'
+import { statusLabel } from '../lib/format'
+import { statusDotHtml } from './format'
 import { navItemTooltip } from './sidebar'
 
 export interface IndexNavState {

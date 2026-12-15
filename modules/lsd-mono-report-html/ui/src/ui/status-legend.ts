@@ -1,7 +1,7 @@
 // What Success, Warn, Error, Skipped and Aborted mean (#163): the legend by the status chips, and a Warn scenario's reason.
 import { escapeHtml } from '../lib/escape'
 import type { Scenario, Status } from '../types'
-import { statusLabel } from './format'
+import { statusLabel } from '../lib/format'
 
 /**
  * One plain sentence per status, from the rules the integrations follow (lsd-mono-jvm's Status,

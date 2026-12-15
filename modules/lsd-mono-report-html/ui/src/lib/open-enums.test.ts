@@ -6,7 +6,7 @@ import { messageKind } from './diagram/text-view'
 import { normaliseScenario } from './report-normalise'
 import { renderDiagramHtml } from './sequence-diagram'
 import type { DiagramEvent, MessageEvent, Scenario, ScenarioJson } from '../types'
-import { DEFAULT_LABEL_MAX_CHARS } from '../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from './format'
 
 const newer = '"><img src=x onerror=alert(1)>'
 const message: MessageEvent = { kind: 'message', id: 'm1', from: 'a', to: 'b', label: 'ping', type: 'BROADCAST' }

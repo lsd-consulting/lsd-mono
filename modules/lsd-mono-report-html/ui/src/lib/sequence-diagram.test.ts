@@ -24,7 +24,7 @@ import {
 import { arrowLegendHtml, renderDiagramHtml, renderRowSvg } from './sequence-diagram'
 import type { DiagramEvent, Participant, Scenario } from '../types'
 import { untimed } from './report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from './format'
 
 const participants: Participant[] = [
   { id: 'api', name: 'Api', type: 'participant', color: '#34d399' },

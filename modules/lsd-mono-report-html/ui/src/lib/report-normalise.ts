@@ -15,7 +15,7 @@ import type {
   Scenario,
   ScenarioJson,
 } from '../types'
-import { DEFAULT_LABEL_MAX_CHARS } from '../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from './format'
 
 /** The options a report that names none was written with. No usage ping without a say-so. */
 export const DEFAULT_OPTIONS: ReportOptions = {

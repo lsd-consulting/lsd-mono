@@ -4,7 +4,7 @@ import type { Scenario } from '../types'
 import { ACT_W, COL_GAP, HEADER_BLOCK_H, LEFT_PAD } from './layout'
 import { bindDiagramScroll, renderDiagramHtml, syncDiagramWindow } from './sequence-diagram'
 import { untimed } from './report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from './format'
 
 /**
  * Nested bars on a later lifeline (refs #2). The nested bar was drawn at the same x

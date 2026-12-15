@@ -1,7 +1,7 @@
 // Find in message payloads (#60). Each payload is searched as the text the side panel shows,
 // folded to lower case once, so a match is also a place in that text. Indexing and searching run
 // in short slices, so typing never waits on a large report.
-import { pretty } from '../ui/format'
+import { pretty } from './format'
 
 /** Longest a slice of indexing or searching runs before it gives the page back. */
 export const SLICE_MS = 8

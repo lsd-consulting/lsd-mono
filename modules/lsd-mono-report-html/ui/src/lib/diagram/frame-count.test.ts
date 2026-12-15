@@ -12,7 +12,7 @@ import { refitDiagram } from './zoom'
 import { WHEEL_STEP_PX, zoomByWheel } from './zoom-controls'
 import { flushDiagramPaints } from './invalidate'
 import { untimed } from '../report-fixture.test-util'
-import { DEFAULT_LABEL_MAX_CHARS } from '../../ui/format'
+import { DEFAULT_LABEL_MAX_CHARS } from '../format'
 
 // applyDiagramFrame is the only code that sets --seq-print-max, once a call: counting those sets
 // counts the frames drawn, however the header was brought up to date (in place since #101).
