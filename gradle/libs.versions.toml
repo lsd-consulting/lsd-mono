@@ -1,5 +1,5 @@
 [versions]
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 # The Java baseline: bytecode and API level (--release), toolchain, and default test JDK.
 # CI also tests on newer JDKs (gradle.yml). See lsd.kotlin-jvm.gradle.kts.
 jvm = "17"
@@ -20,11 +20,11 @@ http4k = "6.61.0.0"
 # so that module stays on the repo's baseline).
 ktor = "3.6.1"
 json-schema-validator = "3.0.9"
-spotless = "8.11.0"
+spotless = "8.12.0"
 ktlint = "1.8.0"
 kover = "0.9.11"
 # Javadoc jars for Maven Central (Dokka's javadoc format), as lsd-core does.
-dokka = "2.3.0"
+dokka = "2.3.1"
 # Publishes to Maven Central through the Central Portal's OSSRH staging API, as lsd-core does.
 nexus-publish = "2.0.0"
 # Downloads Node for the LSD Studio Gradle plugin when downloadNode is on (#210).
