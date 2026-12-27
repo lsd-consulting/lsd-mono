@@ -182,9 +182,7 @@ export function normaliseScenario(scenario: ScenarioJson | Scenario): Scenario {
   // The generated type leaves unknown kinds out; a newer producer's report can still have them.
   const written: readonly { kind: string }[] = scenario.events ?? []
   // The list as written when it needs nothing (a normalised scenario's own, say), so it stays the same object.
-  const asWritten = written.every(
-    (e) => isKnownEvent(e) && (e.kind !== 'message' || isNormalMessage(e as MessageEventJson)),
-  )
+  const asWritten = written.every((e) => isKnownEvent(e) && (e.kind !== 'message' || isNormalMessage(e)))
   const events = asWritten
     ? (written as DiagramEvent[])
     : ((written.filter(isKnownEvent) as (DiagramEvent | MessageEventJson)[]).map((e) =>
