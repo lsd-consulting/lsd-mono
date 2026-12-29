@@ -171,13 +171,13 @@ jobs:
           persist-credentials: false
           # semantic-release reads every tag and the commits since the last one.
           fetch-depth: 0
+      # semantic-release 26 needs Node 26.13 or newer. .nvmrc stays at 24 for the report build,
+      # so Node 24 is set up again before Gradle runs.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: .nvmrc
+          node-version: '26'
           cache: npm
-          cache-dependency-path: |
-            tools/release/package-lock.json
-            modules/lsd-mono-report-html/ui/package-lock.json
+          cache-dependency-path: tools/release/package-lock.json
       - name: Install semantic-release
         if: ${{ !inputs.tag }}
         working-directory: tools/release
@@ -206,6 +206,13 @@ jobs:
             *) echo "::error::Next version is $version. Releases stay on 0.x until v1 (docs/releasing.md)."; exit 1 ;;
           esac
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # The report build that Gradle runs as part of publishing uses the Node in .nvmrc.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.next.outputs.version
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: modules/lsd-mono-report-html/ui/package-lock.json
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         if: steps.next.outputs.version
         with:
@@ -237,6 +244,13 @@ jobs:
           built=$(./gradlew -q printVersion -Plsd.version="$VERSION" --no-configuration-cache)
           [ "$built" = "$VERSION" ] || { echo "::error::Gradle would publish $built, not $VERSION"; exit 1; }
           ./gradlew publishToSonatype closeAndReleaseStagingRepositories -Plsd.version="$VERSION" --no-configuration-cache
+      # semantic-release 26 needs Node 26.13 or newer (see above).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.next.outputs.version && !inputs.tag
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: tools/release/package-lock.json
       - name: Tag and write the GitHub release
         id: released
         if: steps.next.outputs.version && !inputs.tag
