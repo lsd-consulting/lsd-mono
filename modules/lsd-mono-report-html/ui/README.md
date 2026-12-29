@@ -4,6 +4,8 @@ Report UI for **lsd-mono-report-html** (and so for lsd-mono-jvm, which writes it
 
 It is not published on its own.
 
+Its colours, type, spacing, layout and accessibility rules are in [DESIGN.md](../../../DESIGN.md).
+
 ## Tests
 
 Virtualisation math (row window from `scrollTop` + viewport, overscan, sticky header) lives in `src/lib/layout.ts` and is locked by `src/lib/layout.test.ts`.
