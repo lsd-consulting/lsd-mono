@@ -267,6 +267,7 @@ abstract class AppModeContract {
             socket.setSoLinger(true, 0)
             socket.getOutputStream().write("GET /forever HTTP/1.1\r\nHost: localhost\r\nAccept: text/event-stream\r\n\r\n".toByteArray())
             socket.getOutputStream().flush()
+            socket.soTimeout = 5_000
             // On WebFlux the first bytes are the reply's headers, sent before the stream's first event, and a caller
             // that goes away before that event is drawn as the caller going away before the app replied. So read on
             // until an event has arrived, and the caller goes away mid-stream.
