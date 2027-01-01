@@ -11,6 +11,7 @@ import jakarta.servlet.AsyncEvent
 import jakarta.servlet.AsyncListener
 import jakarta.servlet.DispatcherType
 import jakarta.servlet.FilterChain
+import jakarta.servlet.RequestDispatcher
 import jakarta.servlet.ServletRequest
 import jakarta.servlet.ServletRequestEvent
 import jakarta.servlet.ServletRequestListener
@@ -49,6 +50,14 @@ internal class LsdInboundFilter(
     ) {
         if (request.dispatcherType == DispatcherType.ERROR) {
             errorPage(request, response, chain)
+            return
+        }
+        // Once the reply is committed (a stream, say) and the request then fails, as when the caller went away,
+        // the container can only include the error page: that is the same request, not a new one to draw.
+        if (request.dispatcherType == DispatcherType.INCLUDE &&
+            request.getAttribute(RequestDispatcher.ERROR_EXCEPTION) != null
+        ) {
+            chain.doFilter(request, response)
             return
         }
         var app: AppRequest? = null
